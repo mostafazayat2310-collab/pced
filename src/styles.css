@@ -718,7 +718,16 @@ select:focus, input:focus { outline: none; border-color: var(--emerald); }
 .overlay-preview-img {
   position: absolute;
   transform: translate(-50%, -50%);
-  pointer-events: none;
+  pointer-events: auto;
+  cursor: grab;
+  border: 1.5px dashed rgba(245, 158, 11, 0.75);
+  border-radius: 4px;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+.overlay-preview-img:active {
+  cursor: grabbing;
+  border-color: var(--emerald);
 }
 textarea.srt-box {
   width: 100%;
