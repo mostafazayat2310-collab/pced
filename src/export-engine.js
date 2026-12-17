@@ -479,8 +479,8 @@ async function exportProject({ project, outputPath, settings = {}, onProgress })
   const vLabels = [];
   const vDurations = [];
   const aClipLabels = [];
-  const extraIrInputs = [];
-  const overlayInputs = [];
+  const extraInputs = [];
+  const countExtraInputs = () => extraInputs.filter((x) => x === '-i').length;
 
   for (let i = 0; i < videoClips.length; i++) {
     const clip = videoClips[i];
@@ -497,9 +497,9 @@ async function exportProject({ project, outputPath, settings = {}, onProgress })
     // Clip's embedded audio (if present and not muted)
     if (clip.hasAudio && !clip.muted) {
       const mergedAudio = { ...DEFAULT_AUDIO, ...(project.masterAudio || {}), ...(clip.audio || {}) };
-      const chain = buildAudioChain(mergedAudio, `${idx}:a`, `va${i}`, nextIdx + extraIrInputs.filter((x) => x === '-i').length + overlayInputs.filter((x) => x === '-i').length, dur, speed, { skipLoudnorm: true });
+      const chain = buildAudioChain(mergedAudio, `${idx}:a`, `va${i}`, nextIdx + countExtraInputs(), dur, speed, { skipLoudnorm: true });
       graph.push(...chain.filters);
-      extraIrInputs.push(...chain.extraInputs);
+      extraInputs.push(...chain.extraInputs);
       aClipLabels.push(`va${i}`);
     }
   }
@@ -529,20 +529,21 @@ async function exportProject({ project, outputPath, settings = {}, onProgress })
   const overlays = (project.overlays || []).filter((o) => o && o.path && fs.existsSync(o.path));
   for (let i = 0; i < overlays.length; i++) {
     const ov = overlays[i];
-    const ovInputIdx = nextIdx + extraIrInputs.filter((x) => x === '-i').length + overlayInputs.filter((x) => x === '-i').length;
-    overlayInputs.push('-loop', '1', '-i', ov.path);
+    const st = Math.max(0, Number(ov.start ?? 0));
+    const en = st + Math.max(0.2, Number(ov.duration ?? 4));
+    const ovMaxDur = Math.max(1, Math.min(totalEstDur, en) + 0.5);
+    const ovInputIdx = nextIdx + countExtraInputs();
+    extraInputs.push('-loop', '1', '-t', ovMaxDur.toFixed(2), '-i', ov.path);
     const scalePct = Math.max(0.05, Math.min(1.5, Number(ov.scale ?? 0.22)));
     const ow = Math.max(16, Math.round(width * scalePct));
     const px = Math.max(0, Math.min(1, Number(ov.x ?? 0.5)));
     const py = Math.max(0, Math.min(1, Number(ov.y ?? 0.5)));
-    const st = Math.max(0, Number(ov.start ?? 0));
-    const en = st + Math.max(0.2, Number(ov.duration ?? 4));
     const opacity = Math.max(0.1, Math.min(1.0, Number(ov.opacity ?? 1.0)));
     const ovScaled = `ov_s${i}`;
     const ovOut = `v_ov${i}`;
     const alphaFilt = opacity < 0.99 ? `,format=rgba,colorchannelmixer=aa=${opacity.toFixed(2)}` : '';
     graph.push(`[${ovInputIdx}:v]scale=${ow}:-1${alphaFilt}[${ovScaled}]`);
-    graph.push(`[${finalV}][${ovScaled}]overlay=x=(W-w)*${px.toFixed(3)}:y=(H-h)*${py.toFixed(3)}:shortest=1:enable='between(t,${st.toFixed(2)},${en.toFixed(2)})'[${ovOut}]`);
+    graph.push(`[${finalV}][${ovScaled}]overlay=x=(W-w)*${px.toFixed(3)}:y=(H-h)*${py.toFixed(3)}:eof_action=pass:shortest=0:enable='between(t,${st.toFixed(2)},${en.toFixed(2)})'[${ovOut}]`);
     finalV = ovOut;
   }
 
@@ -565,9 +566,9 @@ async function exportProject({ project, outputPath, settings = {}, onProgress })
     const speed = Number(ac.speed || 1.0);
     const dur = Math.max(0.1, (ac.duration || 5) / speed);
     const mergedAudio = { ...DEFAULT_AUDIO, ...(ac.audio || {}) };
-    const chain = buildAudioChain(mergedAudio, `${idx}:a`, `ea${i}`, nextIdx + extraIrInputs.filter((x) => x === '-i').length + overlayInputs.filter((x) => x === '-i').length, dur, speed, { skipLoudnorm: true });
+    const chain = buildAudioChain(mergedAudio, `${idx}:a`, `ea${i}`, nextIdx + countExtraInputs(), dur, speed, { skipLoudnorm: true });
     graph.push(...chain.filters);
-    extraIrInputs.push(...chain.extraInputs);
+    extraInputs.push(...chain.extraInputs);
 
     const delayMs = Math.max(0, Math.round((ac.start || 0) * 1000));
     if (delayMs > 0) {
@@ -578,8 +579,7 @@ async function exportProject({ project, outputPath, settings = {}, onProgress })
     }
   }
 
-  if (extraIrInputs.length > 0) args.push(...extraIrInputs);
-  if (overlayInputs.length > 0) args.push(...overlayInputs);
+  if (extraInputs.length > 0) args.push(...extraInputs);
 
   // Mix all audio sources & apply final master loudness + limiter
   let finalA = null;
@@ -609,11 +609,12 @@ async function exportProject({ project, outputPath, settings = {}, onProgress })
   } else if (encoder === 'h264_qsv') {
     args.push('-c:v', 'h264_qsv', '-global_quality', String(crf), '-pix_fmt', 'nv12');
   } else {
-    args.push('-c:v', 'libx264', '-preset', settings.preset || 'medium', '-crf', String(crf), '-pix_fmt', 'yuv420p');
+    args.push('-c:v', 'libx264', '-preset', settings.preset || 'fast', '-crf', String(crf), '-pix_fmt', 'yuv420p');
   }
 
   if (finalA) {
     args.push('-c:a', 'aac', '-b:a', audioBitrate, '-ar', '48000');
+    args.push('-shortest');
   }
   args.push('-movflags', '+faststart', outputPath);
 
