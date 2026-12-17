@@ -135,8 +135,8 @@ function buildAudioChain(opts, inLabel, outLabel, nextInputIndex, durationSec, s
       const pdFilter = preDelay > 0 ? `adelay=${preDelay}|${preDelay},` : '';
       // afir wet convolution with high-precision FFT
       graphParts.push(`[${revIn}]${pdFilter}aformat=sample_rates=48000:channel_layouts=stereo[tmp_${revIn}]`);
-      graphParts.push(`[tmp_${revIn}][${irFmt}]afir=dry=0:wet=10[${revOut}]`);
-      graphParts.push(`[${dryL}][${revOut}]amix=inputs=2:duration=first:dropout_transition=0:weights='${dry.toFixed(3)} ${wet.toFixed(3)}':normalize=0[${afterRev}]`);
+      graphParts.push(`[tmp_${revIn}][${irFmt}]afir=dry=1:wet=1:gtype=gn[${revOut}]`);
+      graphParts.push(`[${dryL}][${revOut}]amix=inputs=2:duration=longest:dropout_transition=0:weights='${dry.toFixed(3)} ${(wet * 1.45).toFixed(3)}':normalize=0[${afterRev}]`);
       currentLabel = afterRev;
     }
   }
@@ -318,6 +318,19 @@ function evalFps(rate) {
   return Number(rate) || 30;
 }
 
+function testEncoderWorks(ffmpeg, encId) {
+  return new Promise((resolve) => {
+    const p = spawn(ffmpeg, [
+      '-hide_banner', '-loglevel', 'error',
+      '-f', 'lavfi', '-i', 'color=c=black:s=256x256:d=0.1:r=30',
+      '-frames:v', '1', '-c:v', encId, '-f', 'null', '-'
+    ], { windowsHide: true });
+    const timer = setTimeout(() => { try { p.kill(); } catch (_) {} resolve(false); }, 4000);
+    p.on('close', (code) => { clearTimeout(timer); resolve(code === 0); });
+    p.on('error', () => { clearTimeout(timer); resolve(false); });
+  });
+}
+
 async function detectHardwareEncoders() {
   const ffmpeg = resolveBinary('ffmpeg');
   const candidates = [
@@ -325,20 +338,14 @@ async function detectHardwareEncoders() {
     { id: 'h264_amf', label: 'AMD AMF (GPU)' },
     { id: 'h264_qsv', label: 'Intel QuickSync (GPU)' }
   ];
-  const available = [{ id: 'libx264', label: 'CPU (x264 — جودة مضمونة)' }];
-  try {
-    const res = await new Promise((resolve) => {
-      const p = spawn(ffmpeg, ['-hide_banner', '-encoders'], { windowsHide: true });
-      let txt = '';
-      p.stdout.on('data', (d) => (txt += d.toString()));
-      p.stderr.on('data', (d) => (txt += d.toString()));
-      p.on('close', () => resolve(txt));
-      p.on('error', () => resolve(''));
-    });
-    for (const c of candidates) {
-      if (res.includes(c.id)) available.unshift(c);
-    }
-  } catch (_) {}
+  const available = [{ id: 'libx264', label: 'CPU (x264 — جودة مضمونة ويعمل على كل الأجهزة)' }];
+  for (const c of candidates) {
+    try {
+      if (await testEncoderWorks(ffmpeg, c.id)) {
+        available.push(c);
+      }
+    } catch (_) {}
+  }
   return available;
 }
 
