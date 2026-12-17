@@ -68,8 +68,7 @@
           ]
         }
       ],
-      "icon": "assets/icon.ico",
-      "artifactName": "${productName}-${version}-${arch}-${target}.${ext}"
+      "icon": "assets/icon.ico"
     },
     "nsis": {
       "oneClick": false,
@@ -77,7 +76,8 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "ProCut Studio"
+      "shortcutName": "ProCut Studio",
+      "artifactName": "${productName}-${version}-Setup.${ext}"
     },
     "portable": {
       "artifactName": "${productName}-${version}-Portable.${ext}"
