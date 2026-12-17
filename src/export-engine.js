@@ -239,6 +239,20 @@ function buildVideoFilters(clip, targetW, targetH, speed = 1.0) {
     filters.push(`unsharp=5:5:${(sh * 1.6).toFixed(2)}:5:5:0.0`);
   }
 
+  // Blur effect (useful for hiding sensitive info in tutorials)
+  const blurAmt = Number(clip.blur || 0);
+  if (blurAmt > 0.5) {
+    const r = Math.min(30, Math.max(1, Math.round(blurAmt)));
+    filters.push(`boxblur=${r}:2`);
+  }
+
+  // Ken Burns slow cinematic zoom (safe integer math)
+  if (clip.kenBurns === 'in') {
+    filters.push(`zoompan=z='min(zoom+0.0012,1.18)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s=${w}x${h}:fps=30`);
+  } else if (clip.kenBurns === 'out') {
+    filters.push(`zoompan=z='if(eq(on,1),1.18,max(1.0,zoom-0.0012))':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s=${w}x${h}:fps=30`);
+  }
+
   filters.push('setsar=1', 'format=yuv420p');
   return filters;
 }
@@ -459,6 +473,7 @@ async function exportProject({ project, outputPath, settings = {}, onProgress })
   const vDurations = [];
   const aClipLabels = [];
   const extraIrInputs = [];
+  const overlayInputs = [];
 
   for (let i = 0; i < videoClips.length; i++) {
     const clip = videoClips[i];
@@ -475,7 +490,7 @@ async function exportProject({ project, outputPath, settings = {}, onProgress })
     // Clip's embedded audio (if present and not muted)
     if (clip.hasAudio && !clip.muted) {
       const mergedAudio = { ...DEFAULT_AUDIO, ...(project.masterAudio || {}), ...(clip.audio || {}) };
-      const chain = buildAudioChain(mergedAudio, `${idx}:a`, `va${i}`, nextIdx + extraIrInputs.length / 2, dur, speed, { skipLoudnorm: true });
+      const chain = buildAudioChain(mergedAudio, `${idx}:a`, `va${i}`, nextIdx + extraIrInputs.filter((x) => x === '-i').length + overlayInputs.filter((x) => x === '-i').length, dur, speed, { skipLoudnorm: true });
       graph.push(...chain.filters);
       extraIrInputs.push(...chain.extraInputs);
       aClipLabels.push(`va${i}`);
@@ -503,6 +518,27 @@ async function exportProject({ project, outputPath, settings = {}, onProgress })
     finalV = outV;
   }
 
+  // Composite Image / Logo / Sticker overlays on top of video
+  const overlays = (project.overlays || []).filter((o) => o && o.path && fs.existsSync(o.path));
+  for (let i = 0; i < overlays.length; i++) {
+    const ov = overlays[i];
+    const ovInputIdx = nextIdx + extraIrInputs.filter((x) => x === '-i').length + overlayInputs.filter((x) => x === '-i').length;
+    overlayInputs.push('-loop', '1', '-i', ov.path);
+    const scalePct = Math.max(0.05, Math.min(1.5, Number(ov.scale ?? 0.22)));
+    const ow = Math.max(16, Math.round(width * scalePct));
+    const px = Math.max(0, Math.min(1, Number(ov.x ?? 0.5)));
+    const py = Math.max(0, Math.min(1, Number(ov.y ?? 0.5)));
+    const st = Math.max(0, Number(ov.start ?? 0));
+    const en = st + Math.max(0.2, Number(ov.duration ?? 4));
+    const opacity = Math.max(0.1, Math.min(1.0, Number(ov.opacity ?? 1.0)));
+    const ovScaled = `ov_s${i}`;
+    const ovOut = `v_ov${i}`;
+    const alphaFilt = opacity < 0.99 ? `,format=rgba,colorchannelmixer=aa=${opacity.toFixed(2)}` : '';
+    graph.push(`[${ovInputIdx}:v]scale=${ow}:-1${alphaFilt}[${ovScaled}]`);
+    graph.push(`[${finalV}][${ovScaled}]overlay=x=(W-w)*${px.toFixed(3)}:y=(H-h)*${py.toFixed(3)}:shortest=1:enable='between(t,${st.toFixed(2)},${en.toFixed(2)})'[${ovOut}]`);
+    finalV = ovOut;
+  }
+
   // Burn in SRT/ASS subtitle file if supplied
   if (settings.subtitlePath && fs.existsSync(settings.subtitlePath)) {
     const subOut = 'vsub';
@@ -522,7 +558,7 @@ async function exportProject({ project, outputPath, settings = {}, onProgress })
     const speed = Number(ac.speed || 1.0);
     const dur = Math.max(0.1, (ac.duration || 5) / speed);
     const mergedAudio = { ...DEFAULT_AUDIO, ...(ac.audio || {}) };
-    const chain = buildAudioChain(mergedAudio, `${idx}:a`, `ea${i}`, nextIdx + extraIrInputs.length / 2, dur, speed, { skipLoudnorm: true });
+    const chain = buildAudioChain(mergedAudio, `${idx}:a`, `ea${i}`, nextIdx + extraIrInputs.filter((x) => x === '-i').length + overlayInputs.filter((x) => x === '-i').length, dur, speed, { skipLoudnorm: true });
     graph.push(...chain.filters);
     extraIrInputs.push(...chain.extraInputs);
 
@@ -535,9 +571,8 @@ async function exportProject({ project, outputPath, settings = {}, onProgress })
     }
   }
 
-  if (extraIrInputs.length > 0) {
-    args.push(...extraIrInputs);
-  }
+  if (extraIrInputs.length > 0) args.push(...extraIrInputs);
+  if (overlayInputs.length > 0) args.push(...overlayInputs);
 
   // Mix all audio sources & apply final master loudness + limiter
   let finalA = null;
@@ -588,6 +623,33 @@ async function exportProject({ project, outputPath, settings = {}, onProgress })
   return { outputPath, duration: totalEstDur, encoder };
 }
 
+
+const { resolveWhisperBin } = require('./ffmpeg-paths');
+
+async function generateAutoCaptions({ inputPath, modelPath, language = 'ar', outputDir }) {
+  const whisperBin = resolveWhisperBin();
+  if (!whisperBin) {
+    throw new Error('أداة whisper-cli غير مدمجة في هذه النسخة — يمكنك استيراد أو تعديل ملف SRT يدوياً.');
+  }
+  if (!modelPath || !fs.existsSync(modelPath)) {
+    throw new Error('ملف موديل Whisper (مثل ggml-base.bin) غير موجود — نزّله أولاً من داخل النافذة.');
+  }
+  const ffmpeg = resolveBinary('ffmpeg');
+  const tmpDir = outputDir || path.dirname(inputPath);
+  const wavPath = path.join(tmpDir, `_procut_whisper_${Date.now()}.wav`);
+  const outBase = path.join(tmpDir, `_procut_subs_${Date.now()}`);
+  try {
+    await runCommand(ffmpeg, ['-y', '-hide_banner', '-i', inputPath, '-ar', '16000', '-ac', '1', '-c:a', 'pcm_s16le', wavPath]);
+    await runCommand(whisperBin, ['-m', modelPath, '-f', wavPath, '-l', language || 'ar', '-osrt', '-of', outBase]);
+    const srtPath = `${outBase}.srt`;
+    if (!fs.existsSync(srtPath)) throw new Error('لم يُنشأ ملف الترجمة SRT.');
+    const content = fs.readFileSync(srtPath, 'utf8');
+    return { srtPath, content };
+  } finally {
+    try { if (fs.existsSync(wavPath)) fs.unlinkSync(wavPath); } catch (_) {}
+  }
+}
+
 module.exports = {
   buildAudioChain,
   buildVideoFilters,
@@ -595,5 +657,6 @@ module.exports = {
   detectHardwareEncoders,
   detectSilences,
   exportAudioOnly,
-  exportProject
+  exportProject,
+  generateAutoCaptions
 };

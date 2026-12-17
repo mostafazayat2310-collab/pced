@@ -18,8 +18,13 @@
     future: [],
     masterAudio: { ...DEFAULT_AUDIO },
     lastSilences: [],
+    overlays: [],
     irLibrary: IR_LIBRARY,
-    hasRNNoise: false
+    sfxLibrary: [],
+    stickerLibrary: [],
+    hasRNNoise: false,
+    hasWhisper: false,
+    whisperModelPath: null
   };
 
   let recorderState = {
@@ -239,6 +244,9 @@
       $('valVignette').textContent = Number(c.vignette ?? 0).toFixed(2);
       $('colSharpen').value = c.sharpen ?? 0;
       $('valSharpen').textContent = Number(c.sharpen ?? 0).toFixed(2);
+      $('vidBlur').value = clip.blur ?? 0;
+      $('valBlur').textContent = String(clip.blur ?? 0);
+      $('vidKenBurns').value = clip.kenBurns || 'none';
       $('vidFitMode').value = clip.fitMode || 'contain';
       $('vidFlipH').checked = !!clip.flipH;
       $('vidFlipV').checked = !!clip.flipV;
@@ -268,7 +276,8 @@
     const ct = Number(c.contrast ?? 1);
     const sa = Number(c.saturation ?? 1);
     const sepia = Math.max(0, Number(c.warmth || 0) * 1.1);
-    videoEl.style.filter = `brightness(${br}) contrast(${ct}) saturate(${sa}) sepia(${sepia})`;
+    const bl = Math.max(0, Number(clip.blur || 0));
+    videoEl.style.filter = `brightness(${br}) contrast(${ct}) saturate(${sa}) sepia(${sepia}) blur(${bl * 0.4}px)`;
     const sx = clip.flipH ? -1 : 1;
     const sy = clip.flipV ? -1 : 1;
     videoEl.style.transform = `scale(${sx}, ${sy})`;
@@ -774,6 +783,7 @@
         await window.procutAPI.exportProject({
           project: {
             clips: state.clips,
+            overlays: state.overlays,
             width: w,
             height: h,
             fps: Number($('expFps').value),
@@ -933,7 +943,273 @@
     }, 70);
   }
 
+
+  // --- v3.0: Stickers, Image Overlays, SFX Library, Blur/KenBurns, Auto-Captions ---
+  function renderOverlaysPreview() {
+    const layer = $('overlayPreviewLayer');
+    if (!layer) return;
+    layer.innerHTML = '';
+    const t = state.playhead || 0;
+    for (const ov of state.overlays) {
+      if (t >= ov.start && t <= ov.start + ov.duration) {
+        const img = document.createElement('img');
+        img.className = 'overlay-preview-img';
+        img.src = `file://${ov.path.replace(/\\/g, '/')}`;
+        img.style.left = `${(ov.x ?? 0.5) * 100}%`;
+        img.style.top = `${(ov.y ?? 0.5) * 100}%`;
+        img.style.width = `${(ov.scale ?? 0.22) * 100}%`;
+        img.style.opacity = String(ov.opacity ?? 1);
+        layer.appendChild(img);
+      }
+    }
+  }
+
+  function renderOverlaysList() {
+    const box = $('overlaysList');
+    if (!box) return;
+    if (state.overlays.length === 0) {
+      box.innerHTML = '<div style="font-size:11px; color:var(--text-2); text-align:center;">لا توجد صور أو ستيكرز مضافة بعد.</div>';
+      return;
+    }
+    box.innerHTML = '<div style="font-size:11px; color:var(--gold); font-weight:700; margin-bottom:5px;">الطبقات المضافة على الفيديو:</div>';
+    for (const ov of state.overlays) {
+      const row = document.createElement('div');
+      row.className = 'section-card';
+      row.style.padding = '6px 8px';
+      row.style.marginBottom = '6px';
+      row.innerHTML = `
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+          <span style="font-size:11px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:140px;">${ov.name}</span>
+          <button class="btn sm danger">حذف</button>
+        </div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:4px; font-size:10px;">
+          <label>X% <input type="range" min="5" max="95" value="${Math.round((ov.x ?? 0.5) * 100)}" class="ov-x" /></label>
+          <label>Y% <input type="range" min="5" max="95" value="${Math.round((ov.y ?? 0.5) * 100)}" class="ov-y" /></label>
+          <label>الحجم <input type="range" min="6" max="80" value="${Math.round((ov.scale ?? 0.22) * 100)}" class="ov-s" /></label>
+          <label>المدة(ث) <input type="number" min="0.5" max="60" step="0.5" value="${ov.duration}" class="ov-d" style="padding:2px 4px;" /></label>
+        </div>
+      `;
+      row.querySelector('button').onclick = () => {
+        state.overlays = state.overlays.filter((x) => x.id !== ov.id);
+        renderOverlaysList();
+        renderOverlaysPreview();
+      };
+      row.querySelector('.ov-x').oninput = (e) => { ov.x = Number(e.target.value) / 100; renderOverlaysPreview(); };
+      row.querySelector('.ov-y').oninput = (e) => { ov.y = Number(e.target.value) / 100; renderOverlaysPreview(); };
+      row.querySelector('.ov-s').oninput = (e) => { ov.scale = Number(e.target.value) / 100; renderOverlaysPreview(); };
+      row.querySelector('.ov-d').onchange = (e) => { ov.duration = Math.max(0.5, Number(e.target.value)); renderOverlaysPreview(); };
+      box.appendChild(row);
+    }
+  }
+
+  function addOverlayItem(filePath, name) {
+    state.overlays.push({
+      id: uid(),
+      path: filePath,
+      name: name || filePath.split(/[\\/]/).pop(),
+      x: 0.5,
+      y: 0.35,
+      scale: 0.22,
+      opacity: 1.0,
+      start: Math.max(0, state.playhead || 0),
+      duration: 4.0
+    });
+    renderOverlaysList();
+    renderOverlaysPreview();
+  }
+
+  async function initV3Libraries() {
+    if (!window.procutAPI.getAssetLibraries) return;
+    try {
+      const libs = await window.procutAPI.getAssetLibraries();
+      state.sfxLibrary = libs.sfxLibrary || [];
+      state.stickerLibrary = libs.stickerLibrary || [];
+      state.hasWhisper = !!libs.hasWhisper;
+      state.whisperModelPath = libs.whisperModelPath || null;
+
+      // Render stickers grid
+      const sg = $('stickerGrid');
+      if (sg) {
+        sg.innerHTML = '';
+        for (const st of state.stickerLibrary) {
+          const card = document.createElement('div');
+          card.className = 'sticker-card';
+          card.innerHTML = `<img src="file://${st.path.replace(/\\/g, '/')}" alt="" /><span>${st.nameAr}</span>`;
+          card.onclick = () => addOverlayItem(st.path, st.nameAr);
+          sg.appendChild(card);
+        }
+      }
+
+      // Render SFX list
+      const sl = $('sfxList');
+      if (sl) {
+        sl.innerHTML = '';
+        for (const sfx of state.sfxLibrary) {
+          const row = document.createElement('div');
+          row.className = 'sfx-item';
+          row.innerHTML = `
+            <div style="min-width:0; flex:1;">
+              <div style="font-size:11.5px; font-weight:700;">${sfx.nameAr}</div>
+              <div style="font-size:10px; color:var(--text-2);">${sfx.category}</div>
+            </div>
+            <div style="display:flex; gap:4px;">
+              <button class="btn sm btn-sfx-play">▶</button>
+              <button class="btn sm primary btn-sfx-add">+</button>
+            </div>
+          `;
+          row.querySelector('.btn-sfx-play').onclick = () => {
+            const aud = new Audio(`file://${sfx.path.replace(/\\/g, '/')}`);
+            aud.play().catch(() => {});
+          };
+          row.querySelector('.btn-sfx-add').onclick = async () => {
+            try {
+              const info = await window.procutAPI.probeMedia(sfx.path);
+              info.name = sfx.nameAr;
+              pushHistory();
+              state.clips.push({
+                id: uid(),
+                path: info.path,
+                name: sfx.nameAr,
+                trackType: 'audio',
+                hasVideo: false,
+                hasAudio: true,
+                start: Math.max(0, state.playhead || 0),
+                trimStart: 0,
+                duration: Math.max(0.2, info.duration || 1.0),
+                sourceDuration: Math.max(0.2, info.duration || 1.0),
+                speed: 1.0,
+                audio: { ...DEFAULT_AUDIO, volume: 0.9 }
+              });
+              renderTimeline();
+            } catch (err) {
+              alert('تعذّر إضافة المؤثر الصوتي: ' + err.message);
+            }
+          };
+          sl.appendChild(row);
+        }
+      }
+      renderOverlaysList();
+    } catch (_) {}
+  }
+
+  function bindV3Events() {
+    // Mini tabs inside Media bin
+    document.querySelectorAll('.mini-tab').forEach((btn) => {
+      btn.onclick = () => {
+        document.querySelectorAll('.mini-tab').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        ['files', 'stickers', 'sfx'].forEach((t) => {
+          const el = $(`mtab-${t}`);
+          if (el) el.style.display = t === btn.dataset.mtab ? 'block' : 'none';
+        });
+      };
+    });
+
+    const addImgHandler = async () => {
+      const p = await window.procutAPI.openImageDialog();
+      if (p) {
+        addOverlayItem(p);
+        document.querySelector('.mini-tab[data-mtab="stickers"]')?.click();
+      }
+    };
+    if ($('btnAddImage')) $('btnAddImage').onclick = addImgHandler;
+    if ($('btnAddImageFromTab')) $('btnAddImageFromTab').onclick = addImgHandler;
+
+    if ($('vidBlur')) {
+      $('vidBlur').oninput = (e) => {
+        const clip = getSelectedClip();
+        if (!clip) return;
+        clip.blur = Number(e.target.value);
+        $('valBlur').textContent = String(clip.blur);
+        applyPreviewCssFilter(clip);
+      };
+    }
+    if ($('vidKenBurns')) {
+      $('vidKenBurns').onchange = (e) => {
+        const clip = getSelectedClip();
+        if (!clip) return;
+        clip.kenBurns = e.target.value;
+      };
+    }
+
+    // Auto-Captions (Whisper) Modal
+    if ($('btnCaptionsModal')) {
+      $('btnCaptionsModal').onclick = () => {
+        $('capStatus').textContent = state.hasWhisper
+          ? (state.whisperModelPath ? 'جاهز لتوليد الكابتشن تلقائياً أوفلاين ✓' : 'أداة Whisper جاهزة — اضغط تحميل الموديل أولاً.')
+          : 'يمكنك استيراد أو كتابة الترجمة يدوياً في المربع أدناه (whisper-cli غير متوفر في هذه النسخة).';
+        $('captionsModal').classList.add('open');
+      };
+    }
+
+    if ($('btnDownloadWhisperModel')) {
+      $('btnDownloadWhisperModel').onclick = async () => {
+        const sz = $('capModelSize').value;
+        $('capStatus').textContent = `جاري تحميل موديل Whisper (${sz})...`;
+        $('capProgressFill').style.width = '2%';
+        const unsub = window.procutAPI.onCaptionProgress((d) => {
+          if (d?.stage === 'download') {
+            $('capProgressFill').style.width = `${d.pct}%`;
+            $('capStatus').textContent = `جاري التحميل: ${d.pct}%`;
+          }
+        });
+        try {
+          const p = await window.procutAPI.downloadWhisperModel(sz);
+          state.whisperModelPath = p;
+          $('capProgressFill').style.width = '100%';
+          $('capStatus').textContent = 'تم تحميل الموديل بنجاح! اضغط توليد الكابتشن الآن ✓';
+        } catch (err) {
+          $('capStatus').textContent = `فشل التحميل: ${err.message}`;
+        } finally {
+          unsub();
+        }
+      };
+    }
+
+    if ($('btnRunWhisper')) {
+      $('btnRunWhisper').onclick = async () => {
+        const clip = getSelectedClip();
+        if (!clip) return alert('اختر مقطع فيديو أو صوت من التايم لاين أولاً.');
+        $('capStatus').textContent = 'جاري تفريغ الكلام وتوليد الترجمة التلقائية...';
+        try {
+          const res = await window.procutAPI.generateAutoCaptions({
+            inputPath: clip.path,
+            modelPath: state.whisperModelPath,
+            language: $('capLang').value
+          });
+          $('capSrtEditor').value = res.content || '';
+          state.subtitlePath = res.srtPath;
+          syncInspectorFromState();
+          $('capStatus').textContent = 'تم توليد الكابتشن بنجاح! يمكنك تعديله ثم الضغط حفظ ودمج ✓';
+        } catch (err) {
+          $('capStatus').textContent = `تنبيه: ${err.message}`;
+        }
+      };
+    }
+
+    if ($('btnSaveAndAttachSrt')) {
+      $('btnSaveAndAttachSrt').onclick = async () => {
+        const text = $('capSrtEditor').value.trim();
+        if (!text) return alert('مربع الترجمة فارغ.');
+        const out = await window.procutAPI.saveSrtFile(text);
+        state.subtitlePath = out;
+        syncInspectorFromState();
+        $('captionsModal').classList.remove('open');
+        alert('تم حفظ الترجمة وربطها بالتصدير بنجاح ✓');
+      };
+    }
+
+    // Update overlay preview on playhead change
+    const origUpdate = updatePlayheadUI;
+    updatePlayheadUI = function () {
+      origUpdate();
+      renderOverlaysPreview();
+    };
+  }
+
   // Bootstrap
+  bindV3Events();
+  initV3Libraries();
   bindAudioControls();
   bindVideoControls();
   bindGlobalActions();

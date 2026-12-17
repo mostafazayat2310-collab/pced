@@ -13,7 +13,7 @@
       <div class="brand">
         <div class="brand-dot"></div>
         <span>ProCut Studio</span>
-        <span class="ver">v2.0 Audio+Video</span>
+        <span class="ver">v3.0 Full Studio</span>
       </div>
 
       <div class="toolbar-group">
@@ -22,7 +22,9 @@
         <button class="btn sm" id="btnSaveProject">💾 حفظ</button>
         <button class="btn" id="btnImportMedia">➕ استيراد فيديو / صوت</button>
         <button class="btn danger" id="btnOpenRecorder">⏺ تسجيل مباشر</button>
-        <button class="btn" id="btnSilenceModal">✂️ حذف الصمت</button>
+        <button class="btn" id="btnAddImage">🖼️ صورة</button>
+        <button class="btn" id="btnCaptionsModal">✨ كابتشن</button>
+        <button class="btn" id="btnSilenceModal">✂️ صمت</button>
       </div>
 
       <div class="toolbar-group">
@@ -41,19 +43,33 @@
     <main class="workspace">
       <!-- Right (in RTL): Media Library & Quick Audio Presets -->
       <aside class="panel media-panel">
-        <div class="panel-header">
-          <span>مكتبة الملفات</span>
-          <span id="mediaCount" style="color:var(--emerald)">0</span>
+        <div class="mini-tabs">
+          <button class="mini-tab active" data-mtab="files">ملفاتي</button>
+          <button class="mini-tab" data-mtab="stickers">ستيكرز</button>
+          <button class="mini-tab" data-mtab="sfx">مؤثرات</button>
         </div>
         <div class="panel-body">
-          <div id="mediaList">
-            <div class="hint">اضغط <strong>استيراد فيديو / صوت</strong> أو <strong>تسجيل مباشر</strong> لبدء المشروع.</div>
+          <div id="mtab-files">
+            <div style="display:flex; justify-content:space-between; font-size:11px; color:var(--text-2); margin-bottom:6px;">
+              <span>الملفات المستوردة</span><span id="mediaCount" style="color:var(--emerald)">0</span>
+            </div>
+            <div id="mediaList">
+              <div class="hint">اضغط <strong>استيراد فيديو / صوت</strong> أو <strong>تسجيل مباشر</strong> لبدء المشروع.</div>
+            </div>
+            <div style="margin-top:14px; font-weight:700; color:var(--gold); font-size:12px;">
+              إعدادات الصوت الجاهزة (بضغطة واحدة)
+            </div>
+            <div id="quickPresets" class="quick-preset-grid"></div>
           </div>
-
-          <div style="margin-top:14px; font-weight:700; color:var(--gold); font-size:12px;">
-            إعدادات الصوت الجاهزة (بضغطة واحدة)
+          <div id="mtab-stickers" style="display:none;">
+            <button class="btn sm primary" id="btnAddImageFromTab" style="width:100%; justify-content:center; margin-bottom:8px;">🖼️ استيراد صورة / شعار خارجي</button>
+            <div id="stickerGrid" class="sticker-grid"></div>
+            <div id="overlaysList" style="margin-top:10px;"></div>
           </div>
-          <div id="quickPresets" class="quick-preset-grid"></div>
+          <div id="mtab-sfx" style="display:none;">
+            <div class="hint" style="margin-top:0; margin-bottom:8px;">اضغط <strong>تشغيل</strong> للمعاينة أو <strong>إضافة</strong> لوضع المؤثر عند مؤشر التايم لاين.</div>
+            <div id="sfxList"></div>
+          </div>
         </div>
       </aside>
 
@@ -62,6 +78,7 @@
         <div class="monitor-wrap">
           <div class="monitor-frame" id="monitorFrame">
             <video id="previewVideo" playsinline></video>
+            <div class="overlay-preview-layer" id="overlayPreviewLayer"></div>
             <div class="overlay-caption" id="overlayCaption"></div>
             <div class="preview-placeholder" id="previewPlaceholder">
               <div class="big">🎬 🎙️</div>
@@ -237,6 +254,18 @@
               <div class="ctrl-row">
                 <div class="ctrl-label"><span>الحدة (Sharpen)</span><span class="val" id="valSharpen">0</span></div>
                 <input type="range" id="colSharpen" min="0" max="1" step="0.05" value="0" />
+              </div>
+              <div class="ctrl-row">
+                <div class="ctrl-label"><span>تمويه الشاشة (Blur)</span><span class="val" id="valBlur">0</span></div>
+                <input type="range" id="vidBlur" min="0" max="25" step="1" value="0" />
+              </div>
+              <div class="ctrl-row">
+                <div class="ctrl-label"><span>حركة سينمائية (Ken Burns)</span></div>
+                <select id="vidKenBurns">
+                  <option value="none">بدون حركة</option>
+                  <option value="in">تقريب بطيء (Zoom In)</option>
+                  <option value="out">إبعاد بطيء (Zoom Out)</option>
+                </select>
               </div>
             </div>
             <div class="section-card">
@@ -443,6 +472,48 @@
       <div class="modal-footer">
         <button class="btn" data-close="silenceModal">إغلاق</button>
         <button class="btn gold" id="btnApplySilenceCut" style="display:none;">✂️ قص الفترات الصامتة تلقائياً</button>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- Auto-Captions (Whisper) Modal -->
+  <div class="modal-backdrop" id="captionsModal">
+    <div class="modal">
+      <div class="modal-header">
+        <span>✨ الكابتشن والترجمة التلقائية (Whisper AI)</span>
+        <button class="btn sm" data-close="captionsModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="ctrl-row" style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+          <div>
+            <div class="ctrl-label"><span>اللغة</span></div>
+            <select id="capLang">
+              <option value="ar">العربية (Arabic)</option>
+              <option value="en">الإنجليزية (English)</option>
+              <option value="auto">تلقائي</option>
+            </select>
+          </div>
+          <div>
+            <div class="ctrl-label"><span>حجم موديل Whisper</span></div>
+            <select id="capModelSize">
+              <option value="base">Base (خفيف وسريع ~140MB)</option>
+              <option value="small">Small (أدق للعربية ~460MB)</option>
+            </select>
+          </div>
+        </div>
+        <div style="display:flex; gap:6px; margin:8px 0;">
+          <button class="btn" id="btnDownloadWhisperModel" style="flex:1; justify-content:center;">⬇️ تحميل الموديل (أول مرة)</button>
+          <button class="btn primary" id="btnRunWhisper" style="flex:1; justify-content:center;">✨ توليد الكابتشن تلقائياً</button>
+        </div>
+        <div id="capStatus" style="font-size:11.5px; color:var(--emerald); margin-bottom:6px;"></div>
+        <div class="progress-bar" style="margin-bottom:10px;"><div class="progress-fill" id="capProgressFill"></div></div>
+        <div class="ctrl-label"><span>تحرير نص الترجمة (SRT) قبل الدمج:</span></div>
+        <textarea class="srt-box" id="capSrtEditor" placeholder="1&#10;00:00:00,000 --> 00:00:03,000&#10;مرحباً بكم في هذا الشرح"></textarea>
+      </div>
+      <div class="modal-footer">
+        <button class="btn" data-close="captionsModal">إغلاق</button>
+        <button class="btn gold" id="btnSaveAndAttachSrt">💾 حفظ ودمج في الفيديو عند التصدير</button>
       </div>
     </div>
   </div>

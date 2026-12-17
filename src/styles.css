@@ -130,7 +130,7 @@ button, input, select, textarea {
 /* Workspace */
 .workspace {
   display: grid;
-  grid-template-columns: 270px 1fr 375px;
+  grid-template-columns: 260px minmax(0, 1fr) 365px;
   min-height: 0;
   overflow: hidden;
 }
@@ -140,6 +140,7 @@ button, input, select, textarea {
   display: flex;
   flex-direction: column;
   min-height: 0;
+  min-width: 0;
   overflow: hidden;
 }
 .panel.media-panel { border-left: 1px solid var(--border); }
@@ -216,6 +217,8 @@ button, input, select, textarea {
   display: flex;
   flex-direction: column;
   min-height: 0;
+  min-width: 0;
+  overflow: hidden;
   padding: 12px;
   gap: 10px;
 }
@@ -226,6 +229,8 @@ button, input, select, textarea {
   align-items: center;
   justify-content: center;
   min-height: 0;
+  min-width: 0;
+  width: 100%;
   background: #05070a;
   border: 1px solid var(--border);
   border-radius: 10px;
@@ -235,9 +240,12 @@ button, input, select, textarea {
 
 .monitor-frame {
   position: relative;
+  width: 100%;
+  height: 100%;
   max-width: 100%;
   max-height: 100%;
-  aspect-ratio: 16 / 9;
+  min-width: 0;
+  min-height: 0;
   background: #000;
   display: flex;
   align-items: center;
@@ -618,4 +626,87 @@ select:focus, input:focus { outline: none; border-color: var(--emerald); }
   border-radius: 99px;
   background: var(--emerald-dim);
   color: #6ee7b7;
+}
+
+/* v3.0 Extras: Stickers, SFX, Overlays, Auto-Captions */
+.mini-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 6px 8px;
+  background: var(--bg-2);
+  border-bottom: 1px solid var(--border);
+}
+.mini-tab {
+  flex: 1;
+  background: var(--bg-1);
+  border: 1px solid var(--border);
+  color: var(--text-2);
+  border-radius: 5px;
+  padding: 5px 4px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.mini-tab.active {
+  background: var(--emerald-dim);
+  border-color: var(--emerald);
+  color: #6ee7b7;
+}
+.sticker-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+}
+.sticker-card {
+  background: var(--bg-2);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 6px;
+  cursor: pointer;
+  text-align: center;
+  transition: 0.14s;
+}
+.sticker-card:hover { border-color: var(--gold); background: var(--bg-3); }
+.sticker-card img {
+  width: 56px;
+  height: 56px;
+  object-fit: contain;
+  display: block;
+  margin: 0 auto 4px;
+}
+.sticker-card span { font-size: 10.5px; color: var(--text-1); display: block; }
+.sfx-item {
+  background: var(--bg-2);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 7px 8px;
+  margin-bottom: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.overlay-preview-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+.overlay-preview-img {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+textarea.srt-box {
+  width: 100%;
+  min-height: 170px;
+  background: var(--bg-0);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 8px;
+  color: var(--text-0);
+  font-family: Consolas, monospace;
+  font-size: 12px;
+  direction: ltr;
+  resize: vertical;
 }

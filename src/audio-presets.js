@@ -391,5 +391,32 @@
     { id: '4:5', nameAr: '4:5 بوست طولي', width: 1080, height: 1350 }
   ];
 
-  return { IR_LIBRARY, DEFAULT_AUDIO, AUDIO_PRESETS, COLOR_LOOKS, TRANSITIONS, ASPECT_RATIOS };
+  
+  const SFX_LIBRARY = [
+    { id: 'whoosh', file: 'whoosh.wav', nameAr: 'هواء سريع (Whoosh)', category: 'انتقالات' },
+    { id: 'swoosh_soft', file: 'swoosh_soft.wav', nameAr: 'سويتش ناعم (Swoosh)', category: 'انتقالات' },
+    { id: 'pop', file: 'pop.wav', nameAr: 'بوب لطيف (Pop)', category: 'شروحات' },
+    { id: 'click', file: 'click.wav', nameAr: 'كليك ماوس (Click)', category: 'شروحات' },
+    { id: 'ding', file: 'ding.wav', nameAr: 'رنة تنبيه (Ding)', category: 'تنبيه' },
+    { id: 'chime_warm', file: 'chime_warm.wav', nameAr: 'جرس دافئ (Chime)', category: 'روحاني' },
+    { id: 'notification', file: 'notification.wav', nameAr: 'إشعار (Notification)', category: 'شروحات' },
+    { id: 'sub_hit', file: 'sub_hit.wav', nameAr: 'ضربة سينمائية (Sub Hit)', category: 'سينمائي' },
+    { id: 'shutter', file: 'shutter.wav', nameAr: 'صوت كاميرا (Shutter)', category: 'مؤثرات' },
+    { id: 'rise_intro', file: 'rise_intro.wav', nameAr: 'تصاعد مقدمة (Riser)', category: 'سينمائي' }
+  ];
+
+  const STICKER_LIBRARY = [
+    { id: 'arrow_right', file: 'arrow_right.png', nameAr: 'سهم يمين أحمر' },
+    { id: 'arrow_left', file: 'arrow_left.png', nameAr: 'سهم يسار أحمر' },
+    { id: 'arrow_down', file: 'arrow_down.png', nameAr: 'سهم لأسفل ذهبي' },
+    { id: 'circle_focus', file: 'circle_focus.png', nameAr: 'دائرة تركيز' },
+    { id: 'check_mark', file: 'check_mark.png', nameAr: 'علامة صح خضراء' },
+    { id: 'cross_mark', file: 'cross_mark.png', nameAr: 'علامة خطأ حمراء' },
+    { id: 'warning_badge', file: 'warning_badge.png', nameAr: 'تنبيه / مهم' },
+    { id: 'subscribe_badge', file: 'subscribe_badge.png', nameAr: 'زر اشتراك (SUBSCRIBE)' },
+    { id: 'like_badge', file: 'like_badge.png', nameAr: 'إعجاب (LIKE)' },
+    { id: 'bell_badge', file: 'bell_badge.png', nameAr: 'جرس (BELL)' }
+  ];
+
+  return { IR_LIBRARY, DEFAULT_AUDIO, AUDIO_PRESETS, COLOR_LOOKS, TRANSITIONS, ASPECT_RATIOS, SFX_LIBRARY, STICKER_LIBRARY };
 });
