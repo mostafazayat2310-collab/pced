@@ -1,0 +1,106 @@
+name: Build ProCut Studio (Windows EXE)
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Ensure resource directories exist
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path "resources/ffmpeg" | Out-Null
+          New-Item -ItemType Directory -Force -Path "resources/models" | Out-Null
+
+      - name: Download FFmpeg & FFprobe (Windows x64)
+        shell: pwsh
+        run: |
+          $ProgressPreference = 'SilentlyContinue'
+          $ffmpegUrl = "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip"
+          $zipPath = "$env:TEMP\ffmpeg.zip"
+          $extractDir = "$env:TEMP\ffmpeg_extract"
+          try {
+            Write-Host "Downloading FFmpeg release essentials..."
+            Invoke-WebRequest -Uri $ffmpegUrl -OutFile $zipPath -UseBasicParsing -TimeoutSec 300
+            Expand-Archive -Path $zipPath -DestinationPath $extractDir -Force
+            $ffmpegExe = Get-ChildItem -Path $extractDir -Recurse -Filter "ffmpeg.exe" | Select-Object -First 1
+            $ffprobeExe = Get-ChildItem -Path $extractDir -Recurse -Filter "ffprobe.exe" | Select-Object -First 1
+            if ($ffmpegExe -and $ffprobeExe) {
+              Copy-Item $ffmpegExe.FullName "resources/ffmpeg/ffmpeg.exe" -Force
+              Copy-Item $ffprobeExe.FullName "resources/ffmpeg/ffprobe.exe" -Force
+              Write-Host "FFmpeg bundled successfully."
+            } else {
+              throw "ffmpeg.exe or ffprobe.exe not found inside archive"
+            }
+          } catch {
+            Write-Warning "Primary FFmpeg download failed: $_"
+            Write-Host "Attempting fallback BtbN static build..."
+            $fallbackUrl = "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip"
+            Invoke-WebRequest -Uri $fallbackUrl -OutFile $zipPath -UseBasicParsing -TimeoutSec 300
+            if (Test-Path $extractDir) { Remove-Item -Recurse -Force $extractDir }
+            Expand-Archive -Path $zipPath -DestinationPath $extractDir -Force
+            $ffmpegExe = Get-ChildItem -Path $extractDir -Recurse -Filter "ffmpeg.exe" | Select-Object -First 1
+            $ffprobeExe = Get-ChildItem -Path $extractDir -Recurse -Filter "ffprobe.exe" | Select-Object -First 1
+            Copy-Item $ffmpegExe.FullName "resources/ffmpeg/ffmpeg.exe" -Force
+            Copy-Item $ffprobeExe.FullName "resources/ffmpeg/ffprobe.exe" -Force
+            Write-Host "FFmpeg fallback bundled successfully."
+          }
+          Remove-Item -Force -ErrorAction SilentlyContinue $zipPath
+
+      - name: Download RNNoise AI Denoise Models (optional best-effort)
+        shell: pwsh
+        run: |
+          $ProgressPreference = 'SilentlyContinue'
+          $models = @{
+            "cb.rnnn" = "https://raw.githubusercontent.com/richardpl/arnndn-models/master/cb.rnnn"
+            "sh.rnnn" = "https://raw.githubusercontent.com/richardpl/arnndn-models/master/sh.rnnn"
+          }
+          foreach ($name in $models.Keys) {
+            try {
+              Invoke-WebRequest -Uri $models[$name] -OutFile "resources/models/$name" -UseBasicParsing -TimeoutSec 60
+              Write-Host "Downloaded RNNoise model: $name"
+            } catch {
+              Write-Warning "Could not download $name (app will gracefully use FFmpeg FFT/NLMeans denoise): $_"
+            }
+          }
+          if (-not (Test-Path "resources/models/*.rnnn")) {
+            Set-Content -Path "resources/models/README.txt" -Value "Place .rnnn models here for AI RNNoise denoising."
+          }
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Run syntax & integrity checks
+        run: npm run check
+
+      - name: Build Windows Setup & Portable EXE
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: npx electron-builder --win nsis portable --x64
+
+      - name: Upload Windows EXE Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ProCut-Studio-Windows
+          path: |
+            dist/*.exe
+          if-no-files-found: error
+          retention-days: 30
