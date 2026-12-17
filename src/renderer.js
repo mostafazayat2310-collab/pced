@@ -959,6 +959,27 @@
         img.style.top = `${(ov.y ?? 0.5) * 100}%`;
         img.style.width = `${(ov.scale ?? 0.22) * 100}%`;
         img.style.opacity = String(ov.opacity ?? 1);
+        img.draggable = false;
+        img.onmousedown = (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          const rect = layer.getBoundingClientRect();
+          const onMove = (ev) => {
+            const nx = Math.max(0.03, Math.min(0.97, (ev.clientX - rect.left) / rect.width));
+            const ny = Math.max(0.03, Math.min(0.97, (ev.clientY - rect.top) / rect.height));
+            ov.x = nx;
+            ov.y = ny;
+            img.style.left = `${nx * 100}%`;
+            img.style.top = `${ny * 100}%`;
+          };
+          const onUp = () => {
+            window.removeEventListener('mousemove', onMove);
+            window.removeEventListener('mouseup', onUp);
+            renderOverlaysList();
+          };
+          window.addEventListener('mousemove', onMove);
+          window.addEventListener('mouseup', onUp);
+        };
         layer.appendChild(img);
       }
     }
