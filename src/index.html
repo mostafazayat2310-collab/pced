@@ -1,0 +1,454 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ProCut Studio — محرر الفيديو واستوديو الصوت الاحترافي</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Bar -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-dot"></div>
+        <span>ProCut Studio</span>
+        <span class="ver">v2.0 Audio+Video</span>
+      </div>
+
+      <div class="toolbar-group">
+        <button class="btn sm" id="btnNewProject">📄 جديد</button>
+        <button class="btn sm" id="btnOpenProject">📂 فتح</button>
+        <button class="btn sm" id="btnSaveProject">💾 حفظ</button>
+        <button class="btn" id="btnImportMedia">➕ استيراد فيديو / صوت</button>
+        <button class="btn danger" id="btnOpenRecorder">⏺ تسجيل مباشر</button>
+        <button class="btn" id="btnSilenceModal">✂️ حذف الصمت</button>
+      </div>
+
+      <div class="toolbar-group">
+        <select id="aspectSelect" style="width:auto">
+          <option value="16:9">16:9 يوتيوب</option>
+          <option value="9:16">9:16 ريلز</option>
+          <option value="1:1">1:1 مربع</option>
+          <option value="4:5">4:5 طولي</option>
+        </select>
+        <button class="btn gold" id="btnExportAudio">🎧 تصدير الصوت فقط</button>
+        <button class="btn primary" id="btnOpenExport">🚀 تصدير الفيديو</button>
+      </div>
+    </header>
+
+    <!-- Main 3-column workspace -->
+    <main class="workspace">
+      <!-- Right (in RTL): Media Library & Quick Audio Presets -->
+      <aside class="panel media-panel">
+        <div class="panel-header">
+          <span>مكتبة الملفات</span>
+          <span id="mediaCount" style="color:var(--emerald)">0</span>
+        </div>
+        <div class="panel-body">
+          <div id="mediaList">
+            <div class="hint">اضغط <strong>استيراد فيديو / صوت</strong> أو <strong>تسجيل مباشر</strong> لبدء المشروع.</div>
+          </div>
+
+          <div style="margin-top:14px; font-weight:700; color:var(--gold); font-size:12px;">
+            إعدادات الصوت الجاهزة (بضغطة واحدة)
+          </div>
+          <div id="quickPresets" class="quick-preset-grid"></div>
+        </div>
+      </aside>
+
+      <!-- Center: Video Preview Monitor -->
+      <section class="preview-stage">
+        <div class="monitor-wrap">
+          <div class="monitor-frame" id="monitorFrame">
+            <video id="previewVideo" playsinline></video>
+            <div class="overlay-caption" id="overlayCaption"></div>
+            <div class="preview-placeholder" id="previewPlaceholder">
+              <div class="big">🎬 🎙️</div>
+              <div style="font-weight:700; font-size:15px;">مرحباً بك في ProCut Studio</div>
+              <div style="font-size:12px;">استورد فيديو أو تسجيلاً صوتياً للقرآن أو الإنشاد أو الشرح للبدء</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="transport-bar">
+          <div class="toolbar-group">
+            <button class="btn sm" id="btnStepBack">⏮</button>
+            <button class="btn primary sm" id="btnPlayPause">▶ تشغيل</button>
+            <button class="btn sm" id="btnStepFwd">⏭</button>
+            <button class="btn sm" id="btnMuteToggle">🔊</button>
+          </div>
+          <div class="timecode" id="timecode">00:00.0 / 00:00.0</div>
+          <div class="toolbar-group">
+            <span style="font-size:11px; color:var(--text-2);">مستوى الصوت</span>
+            <div class="vu-meter"><div class="vu-fill" id="vuFill"></div></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Left (in RTL): Inspector (Audio Studio, Video/Color, Transitions, Captions) -->
+      <aside class="panel inspector-panel">
+        <div class="tabs">
+          <button class="tab-btn active" data-tab="audio">استوديو الصوت</button>
+          <button class="tab-btn" data-tab="video">ألوان وفيديو</button>
+          <button class="tab-btn" data-tab="motion">انتقال وسرعة</button>
+          <button class="tab-btn" data-tab="text">نص وترجمة</button>
+        </div>
+
+        <div class="panel-body">
+          <!-- Tab 1: Audio Studio -->
+          <div class="tab-pane" id="tab-audio">
+            <div class="section-card">
+              <div class="section-title">
+                <span>مكتبة الريفيرب النقي (Convolution IR)</span>
+                <span class="badge-rnnoise" id="rnnoiseBadge">جاهز</span>
+              </div>
+              <label class="check-row">
+                <input type="checkbox" id="audReverbEnabled" />
+                <span>تفعيل الريفيرب الاستوديو النقي</span>
+              </label>
+              <div class="ctrl-row">
+                <div class="ctrl-label"><span>القاعة / المساحة الصوتية</span></div>
+                <select id="audIrSelect"></select>
+              </div>
+              <div class="ctrl-row" id="irDesc" style="font-size:11px; color:var(--text-2); margin-bottom:8px;"></div>
+              <button class="btn sm" id="btnImportIr" style="width:100%; justify-content:center; margin-bottom:8px;">
+                📁 استيراد ملف ريفيرب خارجي (.wav IR)
+              </button>
+              <div class="ctrl-row">
+                <div class="ctrl-label"><span>نسبة الصدى (Wet Mix)</span><span class="val" id="valReverbMix">30%</span></div>
+                <input type="range" id="audReverbMix" min="0" max="90" value="30" />
+              </div>
+              <div class="ctrl-row">
+                <div class="ctrl-label"><span>التأخير المبدئي (Pre-Delay)</span><span class="val" id="valPreDelay">32 ms</span></div>
+                <input type="range" id="audPreDelay" min="0" max="150" value="32" />
+              </div>
+              <label class="check-row" style="margin-top:6px;">
+                <input type="checkbox" id="audDelayEnabled" />
+                <span>إضافة ديلاي ستيريو ناعم (مناسب للإنشاد)</span>
+              </label>
+              <div class="ctrl-row">
+                <div class="ctrl-label"><span>زمن الديلاي</span><span class="val" id="valDelayMs">320 ms</span></div>
+                <input type="range" id="audDelayMs" min="80" max="750" value="320" />
+              </div>
+              <div class="ctrl-row">
+                <div class="ctrl-label"><span>نسبة الديلاي</span><span class="val" id="valDelayMix">14%</span></div>
+                <input type="range" id="audDelayMix" min="0" max="50" value="14" />
+              </div>
+            </div>
+
+            <div class="section-card">
+              <div class="section-title"><span>تنقية الصوت وعزل الضوضاء</span></div>
+              <label class="check-row">
+                <input type="checkbox" id="audRNNoise" />
+                <span>عزل ضوضاء بالذكاء الاصطناعي (RNNoise)</span>
+              </label>
+              <div class="ctrl-row">
+                <div class="ctrl-label"><span>عزل ضوضاء طيفي (FFT Denoise)</span><span class="val" id="valDenoise">0%</span></div>
+                <input type="range" id="audDenoise" min="0" max="100" value="0" />
+              </div>
+              <label class="check-row">
+                <input type="checkbox" id="audGateEnabled" />
+                <span>بوابة الضوضاء (Noise Gate)</span>
+              </label>
+              <div class="ctrl-row">
+                <div class="ctrl-label"><span>حساسية البوابة</span><span class="val" id="valGateDb">-42 dB</span></div>
+                <input type="range" id="audGateDb" min="-65" max="-15" value="-42" />
+              </div>
+              <div class="ctrl-row">
+                <div class="ctrl-label"><span>قطع الهمهمة المنخفضة (High-Pass)</span><span class="val" id="valHpHz">0 Hz</span></div>
+                <input type="range" id="audHpHz" min="0" max="200" step="5" value="0" />
+              </div>
+              <div class="ctrl-row">
+                <div class="ctrl-label"><span>تنعيم حروف الصفير س/ص/ش (De-Esser)</span><span class="val" id="valDeEss">0%</span></div>
+                <input type="range" id="audDeEss" min="0" max="100" value="0" />
+              </div>
+            </div>
+
+            <div class="section-card">
+              <div class="section-title"><span>إيكولايزر 5 نطاقات (EQ)</span></div>
+              <div class="eq-grid">
+                <div class="eq-col"><label>80Hz</label><input type="range" id="eq80" min="-12" max="12" step="0.5" value="0" /><span class="eqv" id="valEq80">0</span></div>
+                <div class="eq-col"><label>250Hz</label><input type="range" id="eq250" min="-12" max="12" step="0.5" value="0" /><span class="eqv" id="valEq250">0</span></div>
+                <div class="eq-col"><label>1kHz</label><input type="range" id="eq1000" min="-12" max="12" step="0.5" value="0" /><span class="eqv" id="valEq1000">0</span></div>
+                <div class="eq-col"><label>3.5k</label><input type="range" id="eq3500" min="-12" max="12" step="0.5" value="0" /><span class="eqv" id="valEq3500">0</span></div>
+                <div class="eq-col"><label>10k</label><input type="range" id="eq10000" min="-12" max="12" step="0.5" value="0" /><span class="eqv" id="valEq10000">0</span></div>
+              </div>
+            </div>
+
+            <div class="section-card">
+              <div class="section-title"><span>الضغط والماسترينج (Mastering)</span></div>
+              <div class="ctrl-row">
+                <div class="ctrl-label"><span>مستوى الصوت (Volume)</span><span class="val" id="valVolume">100%</span></div>
+                <input type="range" id="audVolume" min="0" max="200" value="100" />
+              </div>
+              <label class="check-row">
+                <input type="checkbox" id="audCompEnabled" />
+                <span>كمبريسور صوتي (Compressor)</span>
+              </label>
+              <div class="ctrl-row">
+                <div class="ctrl-label"><span>توحيد علو الصوت (Loudness)</span></div>
+                <select id="audLoudnorm">
+                  <option value="0">إيقاف</option>
+                  <option value="-14">-14 LUFS (يوتيوب وريلز)</option>
+                  <option value="-16">-16 LUFS (بودكاست)</option>
+                  <option value="-19">-19 LUFS (هادئ)</option>
+                </select>
+              </div>
+              <label class="check-row" style="margin-top:6px;">
+                <input type="checkbox" id="audLimiterEnabled" checked />
+                <span>مانع تشويه القمم (True-Peak Limiter)</span>
+              </label>
+              <div class="ctrl-row" style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+                <div><label style="font-size:11px;">دخول ناعم (ث)</label><input type="number" id="audFadeIn" min="0" max="10" step="0.2" value="0" /></div>
+                <div><label style="font-size:11px;">خروج ناعم (ث)</label><input type="number" id="audFadeOut" min="0" max="10" step="0.2" value="0" /></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Tab 2: Video & Color -->
+          <div class="tab-pane" id="tab-video" style="display:none;">
+            <div class="section-card">
+              <div class="section-title"><span>فلاتر الألوان (Looks)</span></div>
+              <select id="colorLookSelect"></select>
+            </div>
+            <div class="section-card">
+              <div class="section-title"><span>تصحيح الألوان اليدوي</span></div>
+              <div class="ctrl-row">
+                <div class="ctrl-label"><span>السطوع</span><span class="val" id="valBrightness">0</span></div>
+                <input type="range" id="colBrightness" min="-0.4" max="0.4" step="0.01" value="0" />
+              </div>
+              <div class="ctrl-row">
+                <div class="ctrl-label"><span>التباين</span><span class="val" id="valContrast">1.0</span></div>
+                <input type="range" id="colContrast" min="0.5" max="1.8" step="0.02" value="1" />
+              </div>
+              <div class="ctrl-row">
+                <div class="ctrl-label"><span>التشبع</span><span class="val" id="valSaturation">1.0</span></div>
+                <input type="range" id="colSaturation" min="0" max="2.0" step="0.02" value="1" />
+              </div>
+              <div class="ctrl-row">
+                <div class="ctrl-label"><span>الدفء (Warmth)</span><span class="val" id="valWarmth">0</span></div>
+                <input type="range" id="colWarmth" min="-0.3" max="0.3" step="0.02" value="0" />
+              </div>
+              <div class="ctrl-row">
+                <div class="ctrl-label"><span>تعتيم الأطراف (Vignette)</span><span class="val" id="valVignette">0</span></div>
+                <input type="range" id="colVignette" min="0" max="1" step="0.05" value="0" />
+              </div>
+              <div class="ctrl-row">
+                <div class="ctrl-label"><span>الحدة (Sharpen)</span><span class="val" id="valSharpen">0</span></div>
+                <input type="range" id="colSharpen" min="0" max="1" step="0.05" value="0" />
+              </div>
+            </div>
+            <div class="section-card">
+              <div class="section-title"><span>التأطير وعزل الخلفية</span></div>
+              <div class="ctrl-row">
+                <div class="ctrl-label"><span>وضع الصورة</span></div>
+                <select id="vidFitMode">
+                  <option value="contain">احتواء كامل (بدون قص)</option>
+                  <option value="cover">ملء الشاشة (قص ذكي)</option>
+                </select>
+              </div>
+              <div class="toolbar-group" style="margin:6px 0;">
+                <label class="check-row"><input type="checkbox" id="vidFlipH" /> عكس أفقي</label>
+                <label class="check-row"><input type="checkbox" id="vidFlipV" /> عكس رأسي</label>
+              </div>
+              <label class="check-row"><input type="checkbox" id="vidChromaEnabled" /> تفعيل Chroma Key (الكروما الخضراء)</label>
+              <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; align-items:center;">
+                <input type="color" id="vidChromaColor" value="#00ff00" style="width:100%; height:30px; background:none; border:1px solid var(--border); border-radius:4px;" />
+                <input type="range" id="vidChromaSim" min="0.05" max="0.6" step="0.02" value="0.22" />
+              </div>
+            </div>
+          </div>
+
+          <!-- Tab 3: Motion & Transitions -->
+          <div class="tab-pane" id="tab-motion" style="display:none;">
+            <div class="section-card">
+              <div class="section-title"><span>السرعة</span></div>
+              <div class="ctrl-row">
+                <div class="ctrl-label"><span>سرعة المقطع</span><span class="val" id="valSpeed">1.00x</span></div>
+                <input type="range" id="clipSpeed" min="0.25" max="4" step="0.05" value="1" />
+              </div>
+            </div>
+            <div class="section-card">
+              <div class="section-title"><span>الانتقال إلى المقطع التالي (xfade)</span></div>
+              <div class="ctrl-row">
+                <select id="clipTransition"></select>
+              </div>
+              <div class="ctrl-row">
+                <div class="ctrl-label"><span>مدة الانتقال (ثانية)</span><span class="val" id="valTransDur">0.6 s</span></div>
+                <input type="range" id="clipTransDur" min="0.2" max="2.5" step="0.1" value="0.6" />
+              </div>
+            </div>
+          </div>
+
+          <!-- Tab 4: Text & Subtitles -->
+          <div class="tab-pane" id="tab-text" style="display:none;">
+            <div class="section-card">
+              <div class="section-title"><span>معاينة نص عربي</span></div>
+              <div class="ctrl-row">
+                <input type="text" id="previewCaptionInput" placeholder="اكتب نصاً عربياً للمعاينة على الشاشة..." />
+              </div>
+            </div>
+            <div class="section-card">
+              <div class="section-title"><span>دمج ملف ترجمة (SRT / ASS) عند التصدير</span></div>
+              <button class="btn" id="btnPickSubtitle" style="width:100%; justify-content:center;">📝 اختيار ملف SRT / ASS</button>
+              <div id="subtitlePathLabel" style="font-size:11px; color:var(--emerald); margin-top:8px; word-break:break-all;">لا يوجد ملف ترجمة محدد</div>
+              <button class="btn sm danger" id="btnClearSubtitle" style="margin-top:6px;">إزالة الترجمة</button>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </main>
+
+    <!-- Bottom Multi-track Timeline -->
+    <section class="timeline-panel">
+      <div class="timeline-toolbar">
+        <div class="toolbar-group">
+          <button class="btn sm" id="btnSplit">✂️ قص عند المؤشر (S)</button>
+          <button class="btn sm" id="btnDeleteClip">🗑️ حذف المقطع</button>
+          <button class="btn sm" id="btnUndo">↩ تراجع</button>
+          <button class="btn sm" id="btnRedo">↪ إعادة</button>
+          <button class="btn sm active" id="btnSnap">🧲 مغناطيس</button>
+        </div>
+        <div class="toolbar-group">
+          <span style="font-size:11px; color:var(--text-2);">تكبير التايم لاين</span>
+          <input type="range" id="timelineZoom" min="15" max="120" value="40" style="width:110px;" />
+        </div>
+      </div>
+
+      <div class="timeline-scroll" id="timelineScroll">
+        <div class="timeline-inner" id="timelineInner">
+          <div class="time-ruler" id="timeRuler"></div>
+          <div class="track-row">
+            <div class="track-label"><span>🎬 الفيديو</span></div>
+            <div class="track-lane" id="videoTrack"></div>
+          </div>
+          <div class="track-row">
+            <div class="track-label"><span>🎵 الصوت / الإنشاد</span></div>
+            <div class="track-lane" id="audioTrack"></div>
+          </div>
+          <div class="playhead" id="playhead" style="right:115px;"></div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Export Video Modal -->
+  <div class="modal-backdrop" id="exportModal">
+    <div class="modal">
+      <div class="modal-header">
+        <span>🚀 تصدير الفيديو الاحترافي</span>
+        <button class="btn sm" data-close="exportModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="ctrl-row">
+          <div class="ctrl-label"><span>الدقة والأبعاد</span></div>
+          <select id="expResolution">
+            <option value="1920x1080">Full HD 1080p (1920×1080)</option>
+            <option value="3840x2160">4K Ultra HD (3840×2160)</option>
+            <option value="1280x720">HD 720p (1280×720)</option>
+            <option value="1080x1920">Reels / TikTok 9:16 (1080×1920)</option>
+            <option value="1080x1080">Square 1:1 (1080×1080)</option>
+          </select>
+        </div>
+        <div class="ctrl-row" style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+          <div>
+            <div class="ctrl-label"><span>الإطارات (FPS)</span></div>
+            <select id="expFps"><option value="24">24</option><option value="30" selected>30</option><option value="60">60</option></select>
+          </div>
+          <div>
+            <div class="ctrl-label"><span>جودة الصورة (CRF)</span></div>
+            <select id="expCrf"><option value="16">ممتازة (16)</option><option value="20" selected>عالية (20)</option><option value="24">متوازنة (24)</option></select>
+          </div>
+        </div>
+        <div class="ctrl-row">
+          <div class="ctrl-label"><span>المُرمّز (GPU / CPU)</span></div>
+          <select id="expEncoder"></select>
+        </div>
+        <div class="ctrl-row">
+          <div class="ctrl-label"><span>جودة الصوت</span></div>
+          <select id="expAudioBr"><option value="320k">320 kbps (استوديو)</option><option value="256k" selected>256 kbps (عالية)</option><option value="192k">192 kbps</option></select>
+        </div>
+        <div id="exportStatus" style="font-size:12px; color:var(--emerald); margin-top:8px;"></div>
+        <div class="progress-bar"><div class="progress-fill" id="exportProgressFill"></div></div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn" data-close="exportModal">إغلاق</button>
+        <button class="btn primary" id="btnStartExport">بدء التصدير</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Live Recording Studio Modal -->
+  <div class="modal-backdrop" id="recorderModal">
+    <div class="modal">
+      <div class="modal-header">
+        <span>⏺ استوديو التسجيل المباشر</span>
+        <button class="btn sm" data-close="recorderModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="ctrl-row">
+          <div class="ctrl-label"><span>وضع التسجيل</span></div>
+          <select id="recMode">
+            <option value="audio">صوت فقط (قرآن / إنشاد / تعليق صوتي)</option>
+            <option value="camera">كاميرا + مايكروفون</option>
+            <option value="screen">تسجيل الشاشة + مايكروفون</option>
+          </select>
+        </div>
+        <div class="ctrl-row">
+          <div class="ctrl-label"><span>تأثير الصوت المباشر أثناء التسجيل</span></div>
+          <select id="recPresetSelect"></select>
+        </div>
+        <label class="check-row">
+          <input type="checkbox" id="recMonitorCheck" />
+          <span>سماع صوتي لحظياً مع الريفيرب (استخدم سماعات أذن!)</span>
+        </label>
+        <div class="ctrl-row" style="margin-top:8px;">
+          <div class="ctrl-label"><span>مستوى المايكروفون</span><span class="val" id="recTimer">00:00</span></div>
+          <div class="vu-meter" style="width:100%; height:12px;"><div class="vu-fill" id="recVuFill"></div></div>
+        </div>
+        <div class="hint">
+          التسجيل يتم تمريره عبر محرك الصوت النقي بالريفيرب الحقيقي (Convolution IR)، ويُضاف تلقائياً إلى التايم لاين بعد الحفظ.
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn" data-close="recorderModal">إغلاق</button>
+        <button class="btn danger" id="btnRecStart">⏺ بدء التسجيل</button>
+        <button class="btn primary" id="btnRecStop" style="display:none;">⏹ إيقاف وحفظ</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Silence Removal Modal -->
+  <div class="modal-backdrop" id="silenceModal">
+    <div class="modal">
+      <div class="modal-header">
+        <span>✂️ كشف وحذف الصمت تلقائياً</span>
+        <button class="btn sm" data-close="silenceModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="ctrl-row" style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+          <div>
+            <div class="ctrl-label"><span>مستوى الصمت (dB)</span></div>
+            <input type="number" id="silThreshold" value="-35" min="-60" max="-15" />
+          </div>
+          <div>
+            <div class="ctrl-label"><span>أقل مدة للصمت (ثانية)</span></div>
+            <input type="number" id="silMinDur" value="0.6" min="0.2" max="5" step="0.1" />
+          </div>
+        </div>
+        <button class="btn primary" id="btnDetectSilence" style="width:100%; justify-content:center; margin:8px 0;">🔍 فحص المقطع المحدد</button>
+        <div id="silenceResults" style="font-size:12px; color:var(--text-1); max-height:180px; overflow-y:auto;"></div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn" data-close="silenceModal">إغلاق</button>
+        <button class="btn gold" id="btnApplySilenceCut" style="display:none;">✂️ قص الفترات الصامتة تلقائياً</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="audio-presets.js"></script>
+  <script src="audio-engine.js"></script>
+  <script src="renderer.js"></script>
+</body>
+</html>
