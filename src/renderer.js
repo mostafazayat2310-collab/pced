@@ -558,11 +558,11 @@
       autoSave();
     };
 
-    $('colorLookSelect').onchange = (e) => {
+$('colorLookSelect').onchange = (e) => {
       const look = COLOR_LOOKS.find((l) => l.id === e.target.value);
       if (!look) return;
       updateClip((c) => {
-        c.color = { brightness: look.brightness, contrast: look.contrast, saturation: look.saturation, gamma: look.gamma, warmth: look.warmth, vignette: look.vignette, sharpen: look.sharpen };
+        c.color = { brightness: look.brightness, contrast: look.contrast, saturation: look.saturation, gamma: look.gamma, warmth: look.warmth, vignette: look.vignette, sharpen: look.sharpen, skinSmooth: look.skinSmooth ?? 0 };
       });
     };
 
