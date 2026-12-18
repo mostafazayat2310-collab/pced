@@ -95,7 +95,7 @@ function buildAudioChain(opts, inLabel, outLabel, nextInputIndex, durationSec, s
   }
   if (a.denoiseStrength > 0) {
     const nr = Math.min(80, Math.max(6, Math.round(a.denoiseStrength * 0.45)));
-    stage.push(`afftdn=nr=${nr}:nf=-30:tn=1`);
+    stage.push(`afftdn=nr=${nr}:nf=-35:tn=0`);
   }
   if (a.useNLMeans) {
     stage.push('anlmdn=s=0.001:p=0.004:r=0.01');
@@ -104,13 +104,16 @@ function buildAudioChain(opts, inLabel, outLabel, nextInputIndex, durationSec, s
   // Noise Gate
   if (a.gateEnabled) {
     const thresh = Math.min(0.9, Math.max(0.0005, dbToLinear(a.gateThresholdDb)));
-    stage.push(`agate=threshold=${thresh.toFixed(5)}:ratio=6:attack=8:release=180:knee=2.5`);
+    stage.push(`agate=threshold=${thresh.toFixed(5)}:ratio=2.5:attack=25:release=280:knee=4`);
   }
 
-  // De-Esser (tame Arabic sibilants ص / س / ش)
+  // Smooth zero-pump De-Esser (parametric dip for Arabic س / ص / ش with no warble/flutter)
   if (a.deEssAmount > 0) {
-    const intensity = Math.min(0.95, Math.max(0.05, a.deEssAmount / 100));
-    stage.push(`deesser=i=${intensity.toFixed(2)}:m=0.5:f=0.5:s=o`);
+    const cutDb = -Math.min(5.5, (Number(a.deEssAmount) / 100) * 5.0);
+    stage.push(`equalizer=f=6200:t=q:w=1.8:g=${cutDb.toFixed(1)}`);
+    if (Number(a.deEssAmount) >= 30) {
+      stage.push(`equalizer=f=8500:t=q:w=2.0:g=${(cutDb * 0.65).toFixed(1)}`);
+    }
   }
 
   // 5-Band Parametric EQ
@@ -132,7 +135,7 @@ function buildAudioChain(opts, inLabel, outLabel, nextInputIndex, durationSec, s
     const th = Math.min(0.9, Math.max(0.001, dbToLinear(a.compThresholdDb)));
     const ratio = Math.min(20, Math.max(1.2, Number(a.compRatio) || 3));
     const makeup = Math.max(1, dbToLinear(a.compMakeupDb));
-    stage.push(`acompressor=threshold=${th.toFixed(5)}:ratio=${ratio.toFixed(1)}:attack=12:release=180:makeup=${makeup.toFixed(2)}:knee=3`);
+    stage.push(`acompressor=threshold=${th.toFixed(5)}:ratio=${ratio.toFixed(1)}:attack=25:release=260:makeup=${makeup.toFixed(2)}:knee=4`);
   }
 
   // Base volume before reverb send
@@ -271,6 +274,18 @@ function buildVideoFilters(clip, targetW, targetH, speed = 1.0) {
   if (vig > 0.02) {
     const angle = Math.max(0.15, Math.min(1.4, vig * 1.1));
     filters.push(`vignette=angle=${angle.toFixed(2)}`);
+  }
+
+  // Natural Skin Smoothing (edge-preserving bilateral + gentle denoise)
+  // Softens skin texture & pores while keeping eyes, eyebrows, beard & hair sharp
+  const skinSmooth = Number(clip.skinSmooth ?? c.skinSmooth ?? 0);
+  if (skinSmooth > 0.01) {
+    const amt = Math.max(0.05, Math.min(1.0, skinSmooth));
+    const sigmaS = (1.8 + amt * 3.2).toFixed(1);
+    const sigmaR = (0.04 + amt * 0.08).toFixed(3);
+    const luma = (0.8 + amt * 1.4).toFixed(1);
+    const chroma = (1.2 + amt * 2.0).toFixed(1);
+    filters.push(`hqdn3d=${luma}:${chroma}:3:3,bilateral=sigmaS=${sigmaS}:sigmaR=${sigmaR}`);
   }
 
   // Sharpen
