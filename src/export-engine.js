@@ -46,8 +46,8 @@ function measureAfirGain(ffmpeg, irPath) {
     let gain = 1.0;
     if (m) {
       const maxDb = parseFloat(m[1]);
-      // Target wet peak around -6 dB (matches Web Audio ConvolverNode.normalize=true)
-      const diffDb = (-6.0) - maxDb;
+      // Target wet peak around -17 dB so dry voice stays crystal clear upfront
+      const diffDb = (-17.0) - maxDb;
       gain = Math.pow(10, diffDb / 20);
       gain = Math.max(0.5, Math.min(800, gain));
     }
@@ -153,8 +153,9 @@ function buildAudioChain(opts, inLabel, outLabel, nextInputIndex, durationSec, s
     if (irPath) {
       irIndex = nextInputIndex + extraInputs.length / 2;
       extraInputs.push('-i', irPath);
-      const wet = Math.min(0.92, Math.max(0.02, a.reverbMix / 100));
-      const dry = Math.max(0.35, 1.0 - wet * 0.55);
+      const wetRatio = Math.min(1.0, Math.max(0.02, a.reverbMix / 100));
+      // Keep dry voice upfront & crystal clear (Abbey Road vocal reverb balance)
+      const dry = Math.max(0.88, 1.0 - wetRatio * 0.12);
       const preDelay = Math.max(0, Math.min(200, Math.round(a.reverbPreDelayMs || 0)));
       const dryL = `${outLabel}_dry`;
       const revIn = `${outLabel}_ri`;
@@ -164,17 +165,17 @@ function buildAudioChain(opts, inLabel, outLabel, nextInputIndex, durationSec, s
 
       const ffmpegBin = options.ffmpegBin || resolveBinary('ffmpeg');
       const autoGain = measureAfirGain(ffmpegBin, irPath);
-      const wetGain = (wet * autoGain).toFixed(2);
+      const wetGain = (wetRatio * 1.15 * autoGain).toFixed(2);
       const dryScaled = `${outLabel}_dry_v`;
       const wetScaled = `${outLabel}_wet_v`;
       graphParts.push(`[${irIndex}:a]aformat=sample_rates=48000:channel_layouts=stereo[${irFmt}]`);
       graphParts.push(`[${currentLabel}]asplit=2[${dryL}][${revIn}]`);
       graphParts.push(`[${dryL}]volume=${dry.toFixed(3)}[${dryScaled}]`);
       const pdFilter = preDelay > 0 ? `adelay=${preDelay}|${preDelay},` : '';
-      // Universal FFmpeg 4/5/6/7/8 afir with live peak auto-calibration (no deprecated gtype!)
-      graphParts.push(`[${revIn}]${pdFilter}aformat=sample_rates=48000:channel_layouts=stereo[tmp_${revIn}]`);
+      // Band-limit reverb return (240Hz-5.2kHz) for warm velvety hall with zero mud or metallic hiss
+      graphParts.push(`[${revIn}]${pdFilter}highpass=f=240:poles=2,lowpass=f=5200:poles=2,aformat=sample_rates=48000:channel_layouts=stereo[tmp_${revIn}]`);
       graphParts.push(`[tmp_${revIn}][${irFmt}]afir=dry=1:wet=1[${revOut}]`);
-      graphParts.push(`[${revOut}]volume=${wetGain},alimiter=limit=0.92:level=disabled[${wetScaled}]`);
+      graphParts.push(`[${revOut}]volume=${wetGain},alimiter=limit=0.80:level=disabled[${wetScaled}]`);
       graphParts.push(`[${dryScaled}][${wetScaled}]amix=inputs=2:duration=longest:dropout_transition=0:normalize=0[${afterRev}]`);
       currentLabel = afterRev;
     }
