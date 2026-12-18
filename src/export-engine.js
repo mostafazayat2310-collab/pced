@@ -29,6 +29,35 @@ function buildAtempoChain(speed) {
 function dbToLinear(db) {
   return Math.pow(10, (Number(db) || 0) / 20);
 }
+const _afirGainCache = new Map();
+function measureAfirGain(ffmpeg, irPath) {
+  if (_afirGainCache.has(irPath)) return _afirGainCache.get(irPath);
+  const { spawnSync } = require('child_process');
+  try {
+    // Feed a 0.4s 440Hz tone (-18 dB) through this exact FFmpeg binary's afir
+    const res = spawnSync(ffmpeg, [
+      '-hide_banner',
+      '-f', 'lavfi', '-i', 'sine=frequency=440:duration=0.4:sample_rate=48000',
+      '-i', irPath,
+      '-filter_complex', '[0:a]aformat=sample_rates=48000:channel_layouts=stereo,apad=whole_dur=1.6[v];[1:a]aformat=sample_rates=48000:channel_layouts=stereo[ir];[v][ir]afir=dry=1:wet=1,volumedetect[a]',
+      '-map', '[a]', '-f', 'null', '-'
+    ], { encoding: 'utf8', windowsHide: true, timeout: 6000 });
+    const m = (res.stderr || '').match(/max_volume:\s*(-?[0-9.]+)\s*dB/);
+    let gain = 1.0;
+    if (m) {
+      const maxDb = parseFloat(m[1]);
+      // Target wet peak around -6 dB (matches Web Audio ConvolverNode.normalize=true)
+      const diffDb = (-6.0) - maxDb;
+      gain = Math.pow(10, diffDb / 20);
+      gain = Math.max(0.5, Math.min(800, gain));
+    }
+    _afirGainCache.set(irPath, gain);
+    return gain;
+  } catch (_) {
+    return 180.0;
+  }
+}
+
 
 /**
  * Builds an FFmpeg filter chain for one audio source, supporting true
@@ -133,13 +162,20 @@ function buildAudioChain(opts, inLabel, outLabel, nextInputIndex, durationSec, s
       const irFmt = `${outLabel}_ir`;
       const afterRev = `${outLabel}_rev`;
 
+      const ffmpegBin = options.ffmpegBin || resolveBinary('ffmpeg');
+      const autoGain = measureAfirGain(ffmpegBin, irPath);
+      const wetGain = (wet * autoGain).toFixed(2);
+      const dryScaled = `${outLabel}_dry_v`;
+      const wetScaled = `${outLabel}_wet_v`;
       graphParts.push(`[${irIndex}:a]aformat=sample_rates=48000:channel_layouts=stereo[${irFmt}]`);
       graphParts.push(`[${currentLabel}]asplit=2[${dryL}][${revIn}]`);
+      graphParts.push(`[${dryL}]volume=${dry.toFixed(3)}[${dryScaled}]`);
       const pdFilter = preDelay > 0 ? `adelay=${preDelay}|${preDelay},` : '';
-      // afir wet convolution with high-precision FFT
+      // Universal FFmpeg 4/5/6/7/8 afir with live peak auto-calibration (no deprecated gtype!)
       graphParts.push(`[${revIn}]${pdFilter}aformat=sample_rates=48000:channel_layouts=stereo[tmp_${revIn}]`);
-      graphParts.push(`[tmp_${revIn}][${irFmt}]afir=dry=1:wet=1:gtype=gn[${revOut}]`);
-      graphParts.push(`[${dryL}][${revOut}]amix=inputs=2:duration=longest:dropout_transition=0:weights='${dry.toFixed(3)} ${(wet * 2.15).toFixed(3)}':normalize=0[${afterRev}]`);
+      graphParts.push(`[tmp_${revIn}][${irFmt}]afir=dry=1:wet=1[${revOut}]`);
+      graphParts.push(`[${revOut}]volume=${wetGain},alimiter=limit=0.92:level=disabled[${wetScaled}]`);
+      graphParts.push(`[${dryScaled}][${wetScaled}]amix=inputs=2:duration=longest:dropout_transition=0:normalize=0[${afterRev}]`);
       currentLabel = afterRev;
     }
   }
@@ -650,7 +686,10 @@ MASTER_AUDIO: ${JSON.stringify(project.masterAudio || {})}
   });
 
   if (onProgress) onProgress(100);
-  const firstAud = (videoClips[0] && videoClips[0].audio) || project.masterAudio || DEFAULT_AUDIO;
+  const _fcA = (videoClips[0] && videoClips[0].audio) || {};
+  const _fcDry = (!_fcA.presetId || _fcA.presetId === 'dry') && !_fcA.reverbEnabled && !(_fcA.denoiseStrength > 0) && !_fcA.delayEnabled;
+  const _mHas = project.masterAudio && ((project.masterAudio.presetId && project.masterAudio.presetId !== 'dry') || project.masterAudio.reverbEnabled || project.masterAudio.denoiseStrength > 0 || project.masterAudio.delayEnabled);
+  const firstAud = (_fcDry && _mHas) ? { ...DEFAULT_AUDIO, ...project.masterAudio } : { ...DEFAULT_AUDIO, ...(project.masterAudio || {}), ..._fcA };
   return {
     outputPath,
     duration: totalEstDur,
