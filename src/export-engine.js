@@ -118,6 +118,9 @@ function buildAudioChain(opts, inLabel, outLabel, nextInputIndex, durationSec, s
   let irIndex = null;
   if (a.reverbEnabled && a.reverbMix > 0) {
     const irPath = resolveIrFile(a.irId, a.customIrPath, IR_LIBRARY);
+    if (!irPath) {
+      throw new Error(`ملف الريفيرب (IR) غير موجود في البرنامج: ${a.irId || 'custom'}`);
+    }
     if (irPath) {
       irIndex = nextInputIndex + extraInputs.length / 2;
       extraInputs.push('-i', irPath);
@@ -496,7 +499,12 @@ async function exportProject({ project, outputPath, settings = {}, onProgress })
 
     // Clip's embedded audio (if present and not muted)
     if (clip.hasAudio && !clip.muted) {
-      const mergedAudio = { ...DEFAULT_AUDIO, ...(project.masterAudio || {}), ...(clip.audio || {}) };
+      const clipAudio = clip.audio || {};
+      const clipIsUntouchedDry = (!clipAudio.presetId || clipAudio.presetId === 'dry') && !clipAudio.reverbEnabled && !(clipAudio.denoiseStrength > 0) && !clipAudio.delayEnabled;
+      const masterHasEffects = project.masterAudio && ((project.masterAudio.presetId && project.masterAudio.presetId !== 'dry') || project.masterAudio.reverbEnabled || project.masterAudio.denoiseStrength > 0 || project.masterAudio.delayEnabled);
+      const mergedAudio = (clipIsUntouchedDry && masterHasEffects)
+        ? { ...DEFAULT_AUDIO, ...project.masterAudio }
+        : { ...DEFAULT_AUDIO, ...(project.masterAudio || {}), ...clipAudio };
       const chain = buildAudioChain(mergedAudio, `${idx}:a`, `va${i}`, nextIdx + countExtraInputs(), dur, speed, { skipLoudnorm: true });
       graph.push(...chain.filters);
       extraInputs.push(...chain.extraInputs);
