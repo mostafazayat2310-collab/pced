@@ -114,6 +114,17 @@
       qp.appendChild(btn);
     }
 
+    if (!$('btnApplyAudioAll')) {
+      const wrap = document.createElement('div');
+      wrap.style.marginTop = '8px';
+      wrap.innerHTML = `
+        <button id="btnApplyAudioAll" class="btn primary" style="width:100%; justify-content:center; font-weight:700;">✅ تطبيق التأثير على الفيديو (كل المقاطع)</button>
+        <div id="activeAudioBadge" style="margin-top:6px; font-size:11px; padding:6px 8px; border-radius:6px; background:rgba(16,185,129,0.12); border:1px solid rgba(16,185,129,0.35); color:#6ee7b7; text-align:center;">المفعّل للتصدير: الأصلي (بدون تأثير)</div>
+      `;
+      qp.parentNode.insertBefore(wrap, qp.nextSibling);
+      $('btnApplyAudioAll').onclick = applyCurrentAudioToAllClips;
+    }
+
     // Recorder Preset select
     const rSel = $('recPresetSelect');
     rSel.innerHTML = '';
@@ -169,15 +180,53 @@
     } catch (_) {}
   }
 
+  function updateActiveAudioBadge(a) {
+    const badge = $('activeAudioBadge');
+    if (!badge) return;
+    const p = AUDIO_PRESETS.find((x) => x.id === a?.presetId);
+    const label = p ? p.nameAr : (a?.reverbEnabled ? `مخصص (${a.irId || 'IR'})` : 'الأصلي (بدون تأثير)');
+    badge.textContent = a?.reverbEnabled || (a?.presetId && a.presetId !== 'dry')
+      ? `✅ مُطبّق للتصدير: ${label}`
+      : `المفعّل للتصدير: ${label}`;
+  }
+
   function applyAudioPreset(presetId) {
     const preset = AUDIO_PRESETS.find((p) => p.id === presetId);
     if (!preset) return;
     pushHistory();
-    const target = getCurrentAudioSettings();
-    Object.assign(target, JSON.parse(JSON.stringify(preset.params)));
+    const nextParams = JSON.parse(JSON.stringify(preset.params));
+    Object.assign(state.masterAudio, nextParams);
+    const clip = getSelectedClip();
+    if (clip) {
+      clip.audio = JSON.parse(JSON.stringify(nextParams));
+    }
     syncInspectorFromState();
-    audioEngine.applySettings(target);
+    audioEngine.applySettings(nextParams);
+    updateActiveAudioBadge(nextParams);
     renderTimeline();
+  }
+
+  function applyCurrentAudioToAllClips() {
+    const current = JSON.parse(JSON.stringify(getCurrentAudioSettings()));
+    pushHistory();
+    state.masterAudio = JSON.parse(JSON.stringify(current));
+    let count = 0;
+    for (const c of state.clips) {
+      if (c.hasAudio) {
+        c.audio = JSON.parse(JSON.stringify(current));
+        count++;
+      }
+    }
+    audioEngine.applySettings(current);
+    syncInspectorFromState();
+    updateActiveAudioBadge(current);
+    renderTimeline();
+    autoSave();
+    const badge = $('activeAudioBadge');
+    if (badge) {
+      const p = AUDIO_PRESETS.find((x) => x.id === current.presetId);
+      badge.textContent = `✅ تم التطبيق على ${count} مقطع وجاهز للتصدير: ${p ? p.nameAr : 'تعديل مخصص'}`;
+    }
   }
 
   function syncInspectorFromState() {
@@ -227,6 +276,7 @@
     document.querySelectorAll('.preset-pill').forEach((el) => {
       el.classList.toggle('active', el.dataset.presetId === a.presetId);
     });
+    updateActiveAudioBadge(a);
 
     // Video & Motion
     const clip = getSelectedClip();
@@ -340,7 +390,7 @@
       transition: 'none',
       transitionDuration: 0.6,
       color: { brightness: 0, contrast: 1, saturation: 1, gamma: 1, warmth: 0, vignette: 0, sharpen: 0 },
-      audio: { ...DEFAULT_AUDIO }
+      audio: JSON.parse(JSON.stringify(state.masterAudio || DEFAULT_AUDIO))
     };
     state.clips.push(clip);
     state.selectedClipId = clip.id;
@@ -458,6 +508,7 @@
     const updateAudio = (fn) => {
       const a = getCurrentAudioSettings();
       fn(a);
+      Object.assign(state.masterAudio, JSON.parse(JSON.stringify(a)));
       audioEngine.applySettings(a);
       syncInspectorFromState();
       renderTimeline();
