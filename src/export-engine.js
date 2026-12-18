@@ -11,7 +11,65 @@ function escapeFilterPath(p) {
 
 function buildAtempoChain(speed) {
   const filters = [];
+  let s = Math.max(0.25, Math.min(4.0, Number(speed) ||const { spawn } = require('child_process');
+const path = require('path');
+const fs = require('fs');
+const { IR_LIBRARY, DEFAULT_AUDIO } = require('./audio-presets');
+const { resolveBinary, resolveIrFile, resolveRNNoiseModel } = require('./ffmpeg-paths');
+
+function escapeFilterPath(p) {
+  // FFmpeg filtergraph escaping for Windows/POSIX paths
+  return p.replace(/\\/g, '/').replace(/:/g, '\\:').replace(/'/g, "\\'");
+}
+
+function buildAtempoChain(speed) {
+  const filters = [];
   let s = Math.max(0.25, Math.min(4.0, Number(speed) || 1.0));
+  while (s > 2.0) {
+    filters.push('atempo=2.0');
+    s /= 2.0;
+  }
+  while (s < 0.5) {
+    filters.push('atempo=0.5');
+    s /= 0.5;
+  }
+  if (Math.abs(s - 1.0) > 0.005) {
+    filters.push(`atempo=${s.toFixed(4)}`); } return filters; }  function dbToLinear(db) { return Math.pow(10, (Number(db) \vert{}\vert{} 0) / 20); }  /** * Builds an FFmpeg filter chain for one audio source, supporting true * stereo convolution reverb (afir) via an extra input index if needed. * Returns { filters: string[], extraInputs: string[], outLabel: string } */ function buildAudioChain(opts, inLabel, outLabel, nextInputIndex, durationSec, speed = 1.0, options = {}) { const a = { ...DEFAULT_AUDIO, ...(opts \vert{}\vert{} {}) }; const extraInputs = []; const graphParts = []; const stage = [];  // Normalize sample rate & stereo layout first for clean DSP stage.push('aformat=sample_rates=48000:channel_layouts=stereo');  // Speed adjustment if (Math.abs((speed \vert{}\vert{} 1) - 1) > 0.005) { stage.push(...buildAtempoChain(speed)); }  // High-Pass / Low-Pass filters if (a.highPassHz > 15) { stage.push(`highpass=f=${Math.round(a.highPassHz)}:poles=2`);
+  }
+  if (a.lowPassHz < 19500 && a.lowPassHz > 1000) {
+    stage.push(`lowpass=f=${Math.round(a.lowPassHz)}:poles=2`); }  // AI RNNoise (if model file is bundled) + fallback/additive FFT denoise if (a.useRNNoise) { const modelPath = resolveRNNoiseModel(); if (modelPath) { stage.push(`arnndn=m='${escapeFilterPath(modelPath)}'`);
+    }
+  }
+  if (a.denoiseStrength > 0) {
+    const nr = Math.min(80, Math.max(6, Math.round(a.denoiseStrength * 0.45)));
+    stage.push(`afftdn=nr=${nr}:nf=-30:tn=1`); } if (a.useNLMeans) { stage.push('anlmdn=s=0.001:p=0.004:r=0.01'); }  // Noise Gate if (a.gateEnabled) { const thresh = Math.min(0.9, Math.max(0.0005, dbToLinear(a.gateThresholdDb))); stage.push(`agate=threshold=${thresh.toFixed(5)}:ratio=6:attack=8:release=180:knee=2.5`);
+  }
+
+  // De-Esser (tame Arabic sibilants ص / س / ش)
+  if (a.deEssAmount > 0) {
+    const intensity = Math.min(0.95, Math.max(0.05, a.deEssAmount / 100));
+    stage.push(`deesser=i=${intensity.toFixed(2)}:m=0.5:f=0.5:s=o`); }  // 5-Band Parametric EQ const eqBands = [ { f: 80, g: a.eq80, w: 1.0 }, { f: 250, g: a.eq250, w: 1.1 }, { f: 1000, g: a.eq1000, w: 1.2 }, { f: 3500, g: a.eq3500, w: 1.1 }, { f: 10000, g: a.eq10000, w: 1.0 } ]; for (const b of eqBands) { if (Math.abs(Number(b.g) \vert{}\vert{} 0) >= 0.2) { stage.push(`equalizer=f=${b.f}:t=q:w=${b.w}:g=${Number(b.g).toFixed(1)}`);
+    }
+  }
+
+  // Compressor
+  if (a.compEnabled) {
+    const th = Math.min(0.9, Math.max(0.001, dbToLinear(a.compThresholdDb)));
+    const ratio = Math.min(20, Math.max(1.2, Number(a.compRatio) || 3));
+    const makeup = Math.max(1, dbToLinear(a.compMakeupDb));
+    stage.push(`acompressor=threshold=${th.toFixed(5)}:ratio=${ratio.toFixed(1)}:attack=12:release=180:makeup=${makeup.toFixed(2)}:knee=3`); }  // Base volume before reverb send if (Math.abs((a.volume ?? 1) - 1) > 0.01) { stage.push(`volume=${Math.max(0, Math.min(4, Number(a.volume))).toFixed(3)}`);
+  }
+
+  let currentLabel = `${outLabel}_pre`; graphParts.push(`[${inLabel}]${stage.join(',')}[${currentLabel}]`);
+
+  // True Stereo Convolution Reverb (using bundled IR .wav via FFmpeg afir!)
+  let irIndex = null;
+  if (a.reverbEnabled && a.reverbMix > 0) {
+    const irPath = resolveIrFile(a.irId, a.customIrPath, IR_LIBRARY);
+    if (!irPath) {
+      throw new Error(`ملف الريفيرب (IR) غير موجود في البرنامج: ${a.irId \vert{}\vert{} 'custom'}`); } if (irPath) { irIndex = nextInputIndex + extraInputs.length / 2; extraInputs.push('-i', irPath); const wet = Math.min(0.92, Math.max(0.02, a.reverbMix / 100)); const dry = Math.max(0.35, 1.0 - wet * 0.55); const preDelay = Math.max(0, Math.min(200, Math.round(a.reverbPreDelayMs \vert{}\vert{} 0))); const dryL = `${outLabel}_dry`;
+      const revIn = `${outLabel}_ri`; const revOut = `${outLabel}_ro`;
+      const irFmt = `${outLabel}_ir`; const afterRev = `${1.0));
   while (s > 2.0) {
     filters.push('atempo=2.0');
     s /= 2.0;
