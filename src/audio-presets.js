@@ -367,7 +367,9 @@
     { id: 'night_blue', nameAr: 'ليلي سينمائي', brightness: -0.04, contrast: 1.18, saturation: 0.92, gamma: 0.94, warmth: -0.18, vignette: 0.35, sharpen: 0.2 },
     { id: 'vivid_reels', nameAr: 'ريلز حيوي', brightness: 0.03, contrast: 1.14, saturation: 1.28, gamma: 1.02, warmth: 0.04, vignette: 0.08, sharpen: 0.35 },
     { id: 'bw_luxury', nameAr: 'أبيض وأسود فاخر', brightness: 0.0, contrast: 1.24, saturation: 0.0, gamma: 0.98, warmth: 0.0, vignette: 0.32, sharpen: 0.3 },
-    { id: 'vintage_film', nameAr: 'فيلم كلاسيك', brightness: 0.02, contrast: 0.95, saturation: 0.78, gamma: 1.05, warmth: 0.16, vignette: 0.38, sharpen: 0.0 }
+    { id: 'vintage_film', nameAr: 'فيلم كلاسيك', brightness: 0.02, contrast: 0.95, saturation: 0.78, gamma: 1.05, warmth: 0.16, vignette: 0.38, sharpen: 0.0 },
+    { id: 'beauty_natural', nameAr: 'تنعيم بشرة طبيعي (بورتريه)', brightness: 0.02, contrast: 1.05, saturation: 1.04, gamma: 1.04, warmth: 0.06, vignette: 0.08, sharpen: 0.12, skinSmooth: 0.55 },
+    { id: 'beauty_warm_quran', nameAr: 'بشرة ناعمة + إضاءة دافئة (قرآن)', brightness: 0.02, contrast: 1.08, saturation: 1.06, gamma: 1.03, warmth: 0.10, vignette: 0.14, sharpen: 0.15, skinSmooth: 0.65 }
   ];
 
   const TRANSITIONS = [
