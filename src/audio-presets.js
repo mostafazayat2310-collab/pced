@@ -129,8 +129,8 @@
       params: {
         ...DEFAULT_AUDIO,
         presetId: 'quran_mosque',
-        useRNNoise: true,
-        denoiseStrength: 35,
+        useRNNoise: false,
+        denoiseStrength: 18,
         gateEnabled: true,
         gateThresholdDb: -46,
         highPassHz: 85,
@@ -149,8 +149,8 @@
         loudnormTarget: -14,
         reverbEnabled: true,
         irId: 'mosque_grand_dome',
-        reverbMix: 38,
-        reverbPreDelayMs: 42,
+        reverbMix: 20,
+        reverbPreDelayMs: 55,
         delayEnabled: false
       }
     },
@@ -162,8 +162,8 @@
       params: {
         ...DEFAULT_AUDIO,
         presetId: 'quran_hall',
-        useRNNoise: true,
-        denoiseStrength: 30,
+        useRNNoise: false,
+        denoiseStrength: 15,
         gateEnabled: true,
         gateThresholdDb: -48,
         highPassHz: 80,
@@ -182,8 +182,8 @@
         loudnormTarget: -14,
         reverbEnabled: true,
         irId: 'quran_sacred_hall',
-        reverbMix: 28,
-        reverbPreDelayMs: 30,
+        reverbMix: 16,
+        reverbPreDelayMs: 42,
         delayEnabled: false
       }
     },
@@ -195,8 +195,8 @@
       params: {
         ...DEFAULT_AUDIO,
         presetId: 'inshad_cathedral',
-        useRNNoise: true,
-        denoiseStrength: 30,
+        useRNNoise: false,
+        denoiseStrength: 16,
         gateEnabled: true,
         gateThresholdDb: -45,
         highPassHz: 90,
@@ -215,12 +215,12 @@
         loudnormTarget: -14,
         reverbEnabled: true,
         irId: 'cathedral_church',
-        reverbMix: 46,
-        reverbPreDelayMs: 48,
+        reverbMix: 24,
+        reverbPreDelayMs: 60,
         delayEnabled: true,
         delayMs: 360,
-        delayFeedback: 26,
-        delayMix: 14
+        delayFeedback: 20,
+        delayMix: 8
       }
     },
     {
@@ -231,7 +231,8 @@
       params: {
         ...DEFAULT_AUDIO,
         presetId: 'inshad_warm',
-        denoiseStrength: 28,
+        useRNNoise: false,
+        denoiseStrength: 16,
         gateEnabled: true,
         gateThresholdDb: -44,
         highPassHz: 85,
@@ -250,12 +251,12 @@
         loudnormTarget: -14,
         reverbEnabled: true,
         irId: 'inshad_warm_hall',
-        reverbMix: 34,
-        reverbPreDelayMs: 34,
+        reverbMix: 20,
+        reverbPreDelayMs: 45,
         delayEnabled: true,
         delayMs: 300,
-        delayFeedback: 20,
-        delayMix: 10
+        delayFeedback: 18,
+        delayMix: 7
       }
     },
     {
@@ -329,8 +330,8 @@
       params: {
         ...DEFAULT_AUDIO,
         presetId: 'deep_atmosphere',
-        useRNNoise: true,
-        denoiseStrength: 35,
+        useRNNoise: false,
+        denoiseStrength: 16,
         gateEnabled: true,
         gateThresholdDb: -47,
         highPassHz: 95,
@@ -349,12 +350,12 @@
         loudnormTarget: -14,
         reverbEnabled: true,
         irId: 'deep_sanctuary',
-        reverbMix: 52,
-        reverbPreDelayMs: 60,
+        reverbMix: 30,
+        reverbPreDelayMs: 65,
         delayEnabled: true,
         delayMs: 420,
-        delayFeedback: 30,
-        delayMix: 15
+        delayFeedback: 22,
+        delayMix: 9
       }
     }
   ];
